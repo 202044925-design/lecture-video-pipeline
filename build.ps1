@@ -103,6 +103,7 @@ if (-not $SkipScan) {
         @{ N = '疑似真实 courseId';   R = 'courseId["'']?\s*[=:]\s*["'']?[A-Za-z0-9]{8,}' },
         @{ N = '疑似真实 Cookie';     R = 'Cookie:\s*[^"''\s]{20,}' },
         @{ N = '疑似真实 token';      R = '(token|secret|password|sign)\s*[=:]\s*[A-Za-z0-9]{16,}' }
+        @{ N = '疑似学校实名';        R = '[\u4e00-\u9fa5]{3,}(大学|学院)' }
     )
 
     $hits = @()
@@ -118,6 +119,7 @@ if (-not $SkipScan) {
                 if ($line -match $r.R) {
                     # 允许「示例占位」：Cookie 后面是中文/省略号/尖括号的情况
                     if ($r.N -eq '疑似真实 Cookie' -and $line -match '你的cookie|…|<[^>]*>|xxx|\*\*\*') { continue }
+                    if ($r.N -eq '疑似学校实名' -and $line -match '某|XX|xx|示例|<[^>]*>') { continue }
                     $hits += [pscustomobject]@{ File = $it.Rel; Line = $i + 1; Rule = $r.N; Text = $line.Trim() }
                 }
             }

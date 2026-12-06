@@ -1,0 +1,23 @@
+# 录播课流水线 · Python 依赖
+# 安装：pip install -r requirements.txt
+#
+# 版本策略：给下限 + 主版本上限。既保证能装（Python 3.10/3.11/3.12/3.13 都能解），
+# 又挡住会破坏 API 的大版本。如果你要完全复现，可改成下面注释里的精确组合。
+
+faster-whisper>=1.2.0,<2.0
+av>=14.0,<20.0
+numpy>=1.26,<3.0
+imageio-ffmpeg>=0.5,<1.0
+
+# 已在下列组合上实测通过（Windows 11 + Python 3.13）：
+#   faster-whisper==1.2.1
+#   av==19.0.2
+#   numpy==2.5.5
+#   imageio-ffmpeg==0.8.2
+#
+# 说明：
+# - ffmpeg 由 imageio-ffmpeg 自带，不需要单独安装；若你 PATH 里已有 ffmpeg，
+#   程序会优先用自带的那份，保证版本可控。
+# - av 是 PyAV，负责解码音轨；numpy 是 faster-whisper 的数值依赖。
+# - 若安装时 pip 报编译错误，多半是该 Python 版本没有预编译 wheel，
+#   换 Python 3.11 或 3.12 即可。

@@ -1,0 +1,26 @@
+# 行尾统一：避免 clone 到 autocrlf=false 的机器后，.bat/.ps1 被改成纯 LF
+# GBK 编码的 .bat 依赖 CRLF，PowerShell 脚本保持 CRLF + BOM 也不会出问题
+*.bat        text eol=crlf
+*.cmd        text eol=crlf
+*.ps1        text eol=crlf
+*.txt        text eol=crlf
+
+# 其余源码与文档统一 LF
+*.md         text eol=lf
+*.js         text eol=lf
+*.py         text eol=lf
+*.json       text eol=lf
+*.yml        text eol=lf
+*.yaml       text eol=lf
+.gitignore   text eol=lf
+.gitattributes text eol=lf
+LICENSE      text eol=lf
+VERSION      text eol=lf
+
+# 二进制
+*.zip        binary
+*.png        binary
+*.jpg        binary
+*.mp4        binary
+*.m4a        binary
+*.wav        binary

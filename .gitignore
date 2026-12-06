@@ -1,0 +1,53 @@
+# ---- 本机配置与个人数据（绝不提交）----
+config.json
+清单/
+*.csv
+models/
+
+# ---- 运行产物 ----
+_下载完成.json
+进度.html
+*.log
+后台日志_*.txt
+
+# ---- 视频与笔记输出（如果输出目录建在仓库内）----
+视频/
+逐字稿/
+字幕/
+考点/
+_中间文件/
+_下载完成.json.tmp
+
+# ---- 凭据类 ----
+headers.txt
+*.cookie
+cookie*.txt
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+pip-wheel-metadata/
+
+# ---- 打包输出 ----
+dist/
+*.zip
+
+# ---- 编辑器与系统 ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 开发用资料（不属于发布物）----
+_dev/
+AGENTS.md
+CHANGELOG.md
+问题台账.md
+工具功能报告.html
+依赖清单.md
+我的课程清单.md
+_旧入口/

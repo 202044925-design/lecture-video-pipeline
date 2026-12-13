@@ -1,0 +1,22 @@
+{
+  "id": "cup",
+  "name": "中国石油大学（北京）录播门户",
+  "version": 1,
+  "match": { "host": "oc.cup.edu.cn", "pathPrefix": "/ve" },
+  "courseUrlRequired": ["courseId", "xkhId", "xqCode", "cId"],
+  "lectureEnum": "课次枚举.js",
+  "playCrawl": "播放页抓流.js",
+  "playPage": {
+    "path": "/ve/back/course/courseInfo.shtml",
+    "params": { "method": "toCourseInfo", "courseToPage": "204", "videoToPage": "1" },
+    "carry": ["courseId", "teacherId", "xkhId", "xqCode", "cId"]
+  },
+  "streamFilter": ["playlist.m3u8", "_教师_"],
+  "teacherSuffix": "_教师_",
+  "limits": [
+    "只认本校门户的 openResource(rpId) 列表；换站点必须另写 adapter",
+    "依赖已登录会话（浏览器里点开就行），不代填账号、不绕登录",
+    "直链 HTTP 200 但只有 224 字节空壳，必须验响应首行 #EXTM3U",
+    "不碰签名/DRM；播放页改版会让 playPage 参数失效"
+  ]
+}

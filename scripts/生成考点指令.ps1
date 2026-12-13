@@ -1,14 +1,15 @@
 ﻿# 生成考点指令.ps1 · 把逐字稿变成一段可以直接粘给 AI 的「写考点」指令
-# 用法：生成考点指令.ps1 -Course <课程名> [-PerBatch 6] [-From 1] [-To 12]
-# 作用：扫这门课的逐字稿 → 按 6 讲一批切好 → 拼出带路径、带要求、带产出位置的指令
+# 用法：生成考点指令.ps1 -Course <课程名> [-PerBatch 1] [-From 1] [-To 12]
+# 作用：扫这门课的逐字稿 → 默认一讲一批 → 拼出带路径、证据要求和产出位置的指令
 #       整段复制到剪贴板；同时存一份到 _中间文件\给AI的指令_<日期>.txt
 # 本脚本不写任何考点内容，只准备"话术"，写由 AI 完成。
 
 param(
     [Parameter(Mandatory = $true)][string]$Course,
-    [int]$PerBatch = 6,
+    [int]$PerBatch = 1,
     [int]$From = 0,
     [int]$To = 0,
+    [switch]$NewRun,
     [switch]$NoClip,
     [switch]$NoPause
 )
@@ -57,6 +58,10 @@ try {
     if ($From -gt 0) { $items = @($items | Where-Object { $_.No -ge $From }) }
     if ($To -gt 0) { $items = @($items | Where-Object { $_.No -le $To }) }
     if (-not $items.Count) { throw '按 -From/-To 过滤后没有剩余讲次。' }
+    if ($PerBatch -lt 1) { throw '-PerBatch 必须大于 0。' }
+    if ($NewRun -and ($From -gt 0 -or $To -gt 0 -or $PerBatch -ne 1)) {
+        throw '新一轮完整分析须覆盖全部逐字稿，使用 -NewRun -PerBatch 1，不带 -From/-To。'
+    }
 
     $total = $items.Count
     $batches = @()
@@ -75,43 +80,64 @@ try {
     foreach ($b in $batches) {
         $k++
         $first = $b[0].No; $last = $b[$b.Count - 1].No
-        $range = Pad2($first) + '-' + Pad2($last)
+        $range = (Pad2 $first) + '-' + (Pad2 $last)
+        $label = if ($first -eq $last) { Pad2 $first } else { $range }
         $nos = ($b | ForEach-Object { Pad2($_.No) }) -join '、'
         $gap = ($last - $first + 1) - $b.Count
         $lines = @()
-        $lines += "我要整理一门课的考点，素材是课堂录播的逐字稿，不是 PPT。"
+        $lines += "请逐讲整理老师在录播课上传达的信息。逐字稿是材料，考点文档才是成品。"
         $lines += ""
         $lines += "## 这门课"
         $lines += "课程：$Course"
-        $lines += "本批范围：第 $nos 讲（共 $($b.Count) 讲$(if ($gap -gt 0) { "，中间缺 $gap 讲：没录上或没有音轨" }))"
+        $lines += "本批范围：第 $nos 讲（共 $($b.Count) 讲$(if ($gap -gt 0) { "，中间缺 $gap 讲：原因待核" })）"
         $lines += "逐字稿目录：$txtDir"
         $lines += "本批文件："
-        foreach ($it in $b) { $lines += "  - $($it.Name)  （$($it.KB) KB）" }
+        foreach ($it in $b) { $lines += "  - $(Join-Path $txtDir $it.Name)  （$($it.KB) KB）" }
         $lines += ""
         $lines += "## 怎么写"
-        $lines += "1. 按这门课本身的章节顺序整理，不要按讲次平铺；讲次只是位置坐标。"
-        $lines += "2. 每一条后面标位置，形如 **【第 7 讲 · 52:31】**，我要能回去翻。"
-        $lines += "3. 老师说「这个是重点 / 这个要考 / 注意这里 / 再讲一遍」的，单独用 ==高亮== 标出来。"
-        $lines += "4. 例题留原题和完整步骤，不要只留答案。"
-        $lines += "5. 公式、数字、常数只写逐字稿里真出现的；听不清的写「待核对：原话……」，不要自己补。"
-        $lines += "6. 每讲最后加一句：这讲讲的是什么。"
-        $lines += "7. 只输出 markdown 正文，不要客套话，不要总结自己做了什么。"
+        $lines += "1. 每份逐字稿完整读一遍，读完一讲就保存，不反复把全课逐字稿交给 AI。按本讲内容的小节顺序写，不凭关键词命中就断定是考点。"
+        $lines += "2. 收录老师讲的知识点、例题和步骤、易错点、复习建议，以及要考、不考、题型、分值等考试信息。每条写清内容、类别、依据原话和 **【第 N 讲 · mm:ss】**；没有证据的内容不写。"
+        $lines += "3. 考试判断分开标记：【老师明确说明】只用于老师明确说过的；【可能考·推测】须写明课堂依据，例如反复强调或重点讲解，不得冒充老师原话；无法确认的标【待核对】。分类标签必须且只能使用这三种，禁止裸【推断】、标签变体或自造标签；【第 NN 讲 · mm:ss】仅作来源定位。课件出现过不等于可能考。"
+        $lines += "4. 依据原话从逐字稿逐字摘录，不在引号内纠错。对专有名词的理解可在原话之外说明；公式、数字、常数只取材料里确有的，听不清就待核。"
+        $lines += "5. 遇到「这个要考」等指代不清，或转写术语、数字可疑时，才回看对应时间点附近的短视频片段；不能回看或仍不清楚就保留待核，不猜。"
+        $lines += "6. 例题保留原题和老师讲出的完整步骤。每讲末尾用一句话概括这讲讲了什么；该讲没有明确考试口径时如实写明。"
+        $lines += "7. 以 ## 第 NN 讲 · 标题 开头，小节用 ###，只写 markdown 正文。保存前核对每条引文和时间戳确实在该讲逐字稿中；逐条复核分类标签，分类只允许【老师明确说明】【可能考·推测】【待核对】，来源定位只允许【第 NN 讲 · mm:ss】。"
         $lines += ""
         $lines += "## 写到哪"
         $lines += "写到：$batchDir\$range.md"
         $lines += "这是分批稿，是真源，别删。全部写完后我会用 合并考点.ps1 拼成 $finalMd"
         $lines += ""
-        $lines += "（逐字稿里可能有识别错字，专业名词按上下文纠正，但不要改写老师的话的意思。）"
-        $texts += , @{ Range = $range; Text = ($lines -join "`r`n") }
+        $lines += "（逐字稿可能有识别错字；引文保持原样，纠正意见另写并标待核。）"
+        $texts += , @{ Range = $range; Label = $label; Text = ($lines -join "`r`n") }
     }
 
+    if ($NewRun) {
+        if (Test-Path -LiteralPath $batchDir) {
+            $old = @(Get-ChildItem -LiteralPath $batchDir -File -ErrorAction SilentlyContinue)
+            if ($old.Count) { throw "本轮分批目录已有 $($old.Count) 个文件，不能作为全新运行：$batchDir。请指定独立 LP_STUDY_ROOT；同轮续跑不加 -NewRun。" }
+        }
+        if (Test-Path -LiteralPath $finalMd) { throw "正式考点稿已存在，不能作为全新运行：$finalMd。请指定独立 LP_STUDY_ROOT。" }
+    }
     if (-not (Test-Path -LiteralPath $batchDir)) { New-Item -ItemType Directory -Force -Path $batchDir | Out-Null }
+    if ($NewRun) {
+        $marker = [ordered]@{
+            schema = 1
+            startedAtUtc = [DateTime]::UtcNow.ToString('o')
+            course = $Course
+            lectures = @($items | ForEach-Object {
+                [ordered]@{ no = $_.No; transcript = $_.Name; sha256 = (Get-FileHash -LiteralPath (Join-Path $txtDir $_.Name) -Algorithm SHA256).Hash }
+            })
+        }
+        $markerPath = Join-Path $batchDir '_本轮.json'
+        [System.IO.File]::WriteAllText($markerPath, ($marker | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host "全新分析起点已记录：$markerPath" -ForegroundColor Green
+    }
 
     $stamp = Get-Date -Format 'yyyyMMdd'
     $outFile = Join-Path $courseDir "_中间文件\给AI的指令_$stamp.txt"
     $allText = ''
     foreach ($t in $texts) {
-        $allText += ('=' * 60) + "`r`n" + "【第 $($t.Range) 讲】" + "`r`n" + ('=' * 60) + "`r`n" + $t.Text + "`r`n`r`n"
+        $allText += ('=' * 60) + "`r`n" + "【第 $($t.Label) 讲】" + "`r`n" + ('=' * 60) + "`r`n" + $t.Text + "`r`n`r`n"
     }
     [System.IO.File]::WriteAllText($outFile, $allText, (New-Object System.Text.UTF8Encoding($false)))
 
@@ -123,12 +149,22 @@ try {
     Write-Host ''
 
     if ($texts.Count -gt 1) {
-        Write-Host "提示：共 $($texts.Count) 批，剪贴板里是第 1 批（$($texts[0].Range)）。" -ForegroundColor Yellow
-        Write-Host '      AI 写完一批，再从上面那个 txt 里复制下一批；别一次全喂。' -ForegroundColor Yellow
+        if ($NoClip) {
+            Write-Host "提示：共 $($texts.Count) 批，请 AI 按讲次依次读取指令文件。" -ForegroundColor Yellow
+        }
+        else {
+            Write-Host "提示：共 $($texts.Count) 批，剪贴板里是第 1 批（$($texts[0].Label)）。" -ForegroundColor Yellow
+            Write-Host '      AI 写完一批，再从上面那个 txt 里复制下一批；别一次全喂。' -ForegroundColor Yellow
+        }
     }
     Write-Host ''
-    Write-Host '下一步：把剪贴板内容粘给能读文件的 AI，让它按指令写到 考点分批\' -ForegroundColor Gray
-    Write-Host '     全部写完后回菜单选 7（合并考点）。' -ForegroundColor Gray
+    if ($NoClip) {
+        Write-Host '下一步：AI 逐讲读逐字稿并写入 考点分批\，完成后运行 scripts\合并考点.ps1。' -ForegroundColor Gray
+    }
+    else {
+        Write-Host '下一步：把剪贴板内容交给能读文件的 AI，写入 考点分批\。' -ForegroundColor Gray
+        Write-Host '     全部写完后回菜单选 7（合并考点）。' -ForegroundColor Gray
+    }
     Write-Host ''
     Write-Host '—— 第 1 批指令预览 ——' -ForegroundColor DarkGray
     ($texts[0].Text -split "`r`n" | Select-Object -First 12) | ForEach-Object { Write-Host "  $_" -ForegroundColor DarkGray }

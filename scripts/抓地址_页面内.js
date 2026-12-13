@@ -1,82 +1,125 @@
-// 给 AI 在「录播视频」列表页内部执行的抓流代码（分成片，避免单次执行超时）。
-// 用户不需要看这个文件；兜底方案是 程序\抓地址.js（控制台整段粘贴）。
-// v2.0：按日期去重、抓空自动重试、返回里带上错误原因，减少"重抓一整轮"。
-
-// ── 片段 A：取课次列表 ─────────────────────────────────────────
-// 前置：必须先点一下页面上的「录播视频(N)」标签，等列表真的出现再执行。
-//      不点的话这一页是"暂无数据"，片段 A 只会返回空数组——这是最常见的"抓不到"。
-// 返回 [{rpId, date}]，已按日期升序、同日期已去重。
-(() => {
-  const raw = [];
-  Array.from(document.querySelectorAll('a')).forEach(a => {
-    const oc = a.getAttribute('onclick') || '';
-    if (oc.indexOf('openResource') < 0) return;
-    const rp = oc.split("'")[1] || '';
-    const d = (a.innerText || '').trim().slice(0, 10);
-    if (rp && d) raw.push({ rpId: rp, date: d });
-  });
-  const byDate = new Map();
-  let dropped = 0;
-  raw.forEach(x => { if (byDate.has(x.date)) dropped++; byDate.set(x.date, x.rpId); });
-  const out = [...byDate].map(([date, rpId]) => ({ rpId, date }))
-    .sort((x, y) => (x.date < y.date ? -1 : 1));
-  return { count: out.length, dropped, list: out };
-})();
-
-// ── 片段 B：抓若干讲的教师机位 m3u8 ────────────────────────────
-// 用法：把 IDS 换成片段 A 结果里连续的 2～3 条（{rpId,date}）。
-// 返回 [{date, url, err}]，url 为空表示这一讲没抓到教师版；err 非空说明是报错不是"真没有"。
+// CUP 适配器 · 单次执行：自动枚举当前课程的录播，并按 3 讲一批回传。
+// 前置：已登录系统 Chrome 打开 CUP 课程页，并先点「录播视频(N)」让列表加载。
+// 接收器 ExpectedParts = ceil(课次数 / 3)。执行一次即可抓取并回传全部批次。
 (async () => {
-  const IDS = [
-    { rpId: '在这里填', date: '2026-01-01' }
-  ];
+  const RECEIVER = 'http://127.0.0.1:8766';
+  const TOKEN = '填32位随机十六进制token';
+  const BATCH_SIZE = 3;
+
+  const raw = [];
+  Array.from(document.querySelectorAll('a[onclick*="openResource"]')).forEach(a => {
+    const oc = a.getAttribute('onclick') || '';
+    const match = oc.match(/openResource\s*\(\s*['"]([^'"]+)['"]/);
+    const rpId = match ? match[1] : (oc.split("'")[1] || '');
+    const date = (a.innerText || '').trim().slice(0, 10);
+    if (rpId && /^\d{4}-\d{2}-\d{2}$/.test(date)) raw.push({ rpId, date });
+  });
+
+  // 同一天有多个补录条目时保留页面最后一个；按日期排序保持讲次稳定。
+  const byDate = new Map();
+  raw.forEach(x => byDate.set(x.date, x.rpId));
+  const IDS = [...byDate].map(([date, rpId]) => ({ rpId, date }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!IDS.length) {
+    return { ok: false, error: '未发现录播课次；先点「录播视频(N)」标签，确认列表出现后再执行。' };
+  }
+
   const q = new URLSearchParams(location.search);
-  const page = (rpId) => {
+  const page = rpId => {
     const p = new URLSearchParams();
     p.set('method', 'toCourseInfo');
     p.set('courseToPage', '204');
     p.set('videoToPage', '1');
     p.set('rpId', rpId);
-    ['courseId', 'teacherId', 'xkhId', 'xqCode', 'cId'].forEach(k => { if (q.get(k)) p.set(k, q.get(k)); });
-    p.set('calendarId', ''); p.set('isIndexPage', ''); p.set('isEval', ''); p.set('glyCreate', '');
-    return '/ve/back/course/courseInfo.shtml?' + p.toString();
+    ['courseId', 'teacherId', 'xkhId', 'xqCode', 'cId'].forEach(k => {
+      if (q.get(k)) p.set(k, q.get(k));
+    });
+    p.set('calendarId', '');
+    p.set('isIndexPage', '');
+    p.set('isEval', '');
+    p.set('glyCreate', '');
+    return location.origin + '/ve/back/course/courseInfo.shtml?' + p.toString();
   };
 
-  if (document.querySelectorAll('a[onclick*="openResource"]').length === 0) {
-    return [{ error: '列表为空：先点「录播视频(N)」标签，等列表出现再重跑片段 A' }];
-  }
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const postBatch = async (part, rows) => {
+    const body = JSON.stringify(rows);
+    let lastError;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        const response = await fetch(RECEIVER + '/' + TOKEN + '/' + part, {
+          method: 'POST',
+          mode: 'cors',
+          headers: { 'Content-Type': 'text/plain' },
+          body
+        });
+        const message = await response.text();
+        if (response.ok || (response.status === 409 && /identical/i.test(message))) {
+          return { part, rows: rows.length, duplicateAcknowledged: response.status === 409 };
+        }
+        if (response.status < 500 && response.status !== 429) {
+          throw new Error('接收器拒绝 batch_' + part + ': HTTP ' + response.status + ' ' + message);
+        }
+        lastError = new Error('接收器暂时不可用: HTTP ' + response.status);
+      } catch (error) {
+        lastError = error;
+      }
+      if (attempt < 4) await delay(Math.min(1000 * (2 ** (attempt - 1)), 8000));
+    }
+    throw new Error('batch_' + part + ' 回传失败；已成功批次会保留，可用同目录和 token 续传。原因: ' + lastError);
+  };
 
   const ifr = document.createElement('iframe');
   ifr.style.cssText = 'position:fixed;left:-9999px;width:1200px;height:900px';
   document.body.appendChild(ifr);
-
   const read = () => {
     try {
-      // 资源条目在 iframe 自己的 performance 里，顶层窗口读不到
       return ifr.contentWindow.performance.getEntriesByType('resource')
         .map(e => e.name)
         .filter(u => u.indexOf('playlist.m3u8') >= 0 && decodeURIComponent(u).indexOf('_教师_') >= 0)[0] || '';
-    } catch (e) { return ''; }
+    } catch (_) { return ''; }
   };
 
-  const out = [];
-  for (const it of IDS) {
-    ifr.src = page(it.rpId);
-    await new Promise(r => { let f = false; const h = () => { if (!f) { f = true; r(); } }; ifr.onload = h; setTimeout(h, 6000); });
-    await new Promise(r => setTimeout(r, 2500));
-    let hit = read(), err = '';
-    for (let k = 0; k < 2 && !hit; k++) {
-      await new Promise(r => setTimeout(r, 1500));
-      hit = read();
-    }
-    out.push({ date: it.date, url: hit ? decodeURIComponent(hit) : '', err });
-  }
-  ifr.remove();
-  return out;
-})();
+  const rows = [];
+  const receipts = [];
+  let uploaded = 0;
+  try {
+    for (const item of IDS) {
+      ifr.src = page(item.rpId);
+      await new Promise(resolve => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        ifr.onload = finish;
+        setTimeout(finish, 6000);
+      });
+      await delay(2500);
+      let hit = read();
+      for (let retry = 0; retry < 2 && !hit; retry++) {
+        await delay(1500);
+        hit = read();
+      }
+      rows.push({ date: item.date, url: hit ? decodeURIComponent(hit) : '' });
 
-// ── 抓不到时怎么办 ────────────────────────────────────────────
-// 1. 该讲单独重抓一次（换机位后缀会变，不要猜后缀）。
-// 2. 仍为空：这一讲没有教师版，记下来最后告诉用户，不要拿学生版/课件版凑数。
-// 3. 判断一个地址是否真能拉流：请求它，响应体首行必须是 #EXTM3U。
-// 4. 地址里的中文是原样未编码的（门户就这么发），ffmpeg/curl 直接能用，别手工再编码一遍。
+      // 尽早落盘，后续讲次或浏览器出错时最多重做当前 1～3 讲。
+      if (rows.length - uploaded >= BATCH_SIZE || rows.length === IDS.length) {
+        const part = receipts.length + 1;
+        receipts.push(await postBatch(part, rows.slice(uploaded, rows.length)));
+        uploaded = rows.length;
+        console.info('CUP batch saved', { part, uploaded, total: IDS.length });
+      }
+    }
+  } finally {
+    ifr.remove();
+  }
+
+  const result = {
+    ok: true,
+    lessons: IDS.length,
+    rows: rows.length,
+    batches: receipts.length,
+    empty: rows.filter(x => !x.url).length,
+    receipts
+  };
+  console.info('CUP grab complete', result);
+  return result;
+})();

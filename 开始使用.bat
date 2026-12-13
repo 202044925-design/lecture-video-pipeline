@@ -9,90 +9,92 @@ where pwsh >nul 2>nul || set "PS=powershell"
 cls
 echo.
 echo   ==========================================
-echo       录播课流水线   v2.6
+echo       录锟斤拷锟斤拷锟斤拷水锟斤拷   v2.18.10
 echo   ==========================================
 echo.
-if exist "%ROOT%config.json" (echo   保存目录：已配置) else (echo   保存目录：未配置，先选 2)
+if exist "%ROOT%config.json" (echo   锟斤拷锟斤拷目录锟斤拷锟斤拷锟斤拷锟斤拷) else (echo   锟斤拷锟斤拷目录锟斤拷未锟斤拷锟矫ｏ拷锟斤拷选 2)
 echo.
-echo   1  环境自检
-echo   2  首次配置 / 改保存目录
-echo   3  安装 ^& 更新依赖
-echo   4  抓地址（怎么做）
-echo   5  下载 + 转写
-echo   6  写考点（生成给 AI 的指令）
-echo   7  合并考点
-echo   8  看进度
-echo   9  换个学校/网站能不能用（探路）
-echo   0  退出
+echo   1  锟斤拷锟斤拷锟皆硷拷
+echo   2  锟阶达拷锟斤拷锟斤拷 / 锟侥憋拷锟斤拷目录
+echo   3  锟斤拷装 ^& 锟斤拷锟斤拷锟斤拷锟斤拷
+echo   4  抓锟斤拷址锟斤拷锟斤拷么锟斤拷锟斤拷
+echo   5  锟斤拷锟斤拷 + 转写
+echo   6  写锟斤拷锟姐（锟斤拷锟缴革拷 AI 锟斤拷指锟筋）
+echo   7  锟较诧拷锟斤拷锟斤拷
+echo   8  锟斤拷锟斤拷锟斤拷
+echo   9  锟斤拷锟斤拷学校/锟斤拷站锟杰诧拷锟斤拷锟矫ｏ拷探路锟斤拷
+echo   0  锟剿筹拷
 echo.
 set "pick="
-set /p pick=  输入编号后回车：
+set /p pick=  锟斤拷锟斤拷锟脚猴拷爻锟斤拷锟?
 if not defined pick exit /b 0
 
 if "%pick%"=="1" (
-    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\自检.ps1"
+    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\锟皆硷拷.ps1"
     pause
     goto menu
 )
 if "%pick%"=="2" (
-    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\写配置.ps1"
+    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\写锟斤拷锟斤拷.ps1"
     goto menu
 )
 if "%pick%"=="3" (
-    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\装依赖.ps1"
+    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\装锟斤拷锟斤拷.ps1"
     goto menu
 )
 if "%pick%"=="4" (
     cls
     echo.
-    echo   抓地址步骤（本工具不绑定具体学校）：
-    echo     1. 你自己用浏览器打开学校录播门户，登录，进到某门课
-    echo     2. 点页面上的「录播视频」标签，等视频列表真的出来
-    echo     3. 按 F12 打开控制台 Console，把已复制的代码粘进去（Ctrl+V），回车
-    echo     4. 它会自动下载一个 CSV；回到菜单选 5，把 CSV 拖进来
+    echo   抓锟斤拷址锟斤拷锟借（锟斤拷锟斤拷锟竭诧拷锟襟定撅拷锟斤拷学校锟斤拷锟斤拷
+    echo     1. 锟斤拷锟皆硷拷锟斤拷锟斤拷锟斤拷锟斤拷锟窖Ｂ硷拷锟斤拷呕锟斤拷锟斤拷锟铰硷拷锟斤拷锟斤拷锟侥筹拷趴锟?
+    echo     2. 锟斤拷页锟斤拷锟较的★拷录锟斤拷锟斤拷频锟斤拷锟斤拷签锟斤拷锟斤拷锟斤拷频锟叫憋拷锟斤拷某锟斤拷锟?
+    echo     3. 锟斤拷 F12 锟津开匡拷锟斤拷台 Console锟斤拷锟斤拷锟窖革拷锟狡的达拷锟斤拷粘锟斤拷去锟斤拷Ctrl+V锟斤拷锟斤拷锟截筹拷
+    echo     4. 锟斤拷锟斤拷锟皆讹拷锟斤拷锟斤拷一锟斤拷 CSV锟斤拷锟截碉拷锟剿碉拷选 5锟斤拷锟斤拷 CSV 锟较斤拷锟斤拷
     echo.
-    %PS% -NoProfile -Command "Get-Content -LiteralPath '%ROOT%scripts\抓地址.js' -Raw -Encoding UTF8 | Set-Clipboard"
-    echo     代码已复制到剪贴板。做完上面四步，回菜单选 5。
+    %PS% -NoProfile -Command "Get-Content -LiteralPath '%ROOT%scripts\抓锟斤拷址.js' -Raw -Encoding UTF8 | Set-Clipboard"
+    echo     锟斤拷锟斤拷锟窖革拷锟狡碉拷锟斤拷锟斤拷锟藉。锟斤拷锟斤拷锟斤拷锟斤拷锟侥诧拷锟斤拷锟截菜碉拷选 5锟斤拷
     pause
     goto menu
 )
 if "%pick%"=="5" (
     echo.
-    echo   把清单 CSV 拖进这个窗口再回车；直接回车 = 自动找最新的清单
-    set /p csv=  CSV：
+    echo   锟斤拷锟藉单 CSV 锟较斤拷锟斤拷锟斤拷锟斤拷锟斤拷倩爻锟斤拷锟街憋拷踊爻锟?= 锟皆讹拷锟斤拷锟斤拷锟铰碉拷锟藉单
+    set /p csv=  CSV锟斤拷
     set "csv=!csv:"=!"
+    set /p course=  锟斤拷锟截课筹拷锟斤拷锟斤拷锟斤拷锟筋）锟斤拷
+    if not defined course goto menu
     if "!csv!"=="" (
-        %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\一键.ps1" -UseLatest
+        %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\一锟斤拷.ps1" -UseLatest -Course "!course!"
     ) else (
-        %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\一键.ps1" -Csv "!csv!"
+        %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\一锟斤拷.ps1" -Csv "!csv!" -Course "!course!"
     )
     pause
     goto menu
 )
 if "%pick%"=="6" (
     echo.
-    echo   生成「写考点」的指令：它会扫这门课的逐字稿，按 6 讲一批拼好话术
-    echo   指令会复制到剪贴板，粘给能读文件的 AI 即可；AI 不替你写，只是省你打字。
+    echo   锟斤拷锟缴★拷写锟斤拷锟姐」锟斤拷指锟筋：锟斤拷锟斤拷扫锟斤拷锟脚课碉拷锟斤拷锟街稿，锟斤拷 1 锟斤拷一锟斤拷拼锟矫伙拷锟斤拷
+    echo   锟斤拷锟斤拷锟斤拷锟斤拷 skill 时 AI 锟斤拷锟皆硷拷锟斤拷锟藉并写锟斤拷锟斤拷锟藉；锟斤拷锟斤拷锟矫菜碉拷时锟缴帮拷指锟筋交锟斤拷 AI锟斤拷
     echo.
-    set /p course=  课程名（例：大学物理）：
+    set /p course=  锟轿筹拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷学锟斤拷锟斤拷锟斤拷锟斤拷
     if not defined course goto menu
-    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\生成考点指令.ps1" -Course "!course!"
+    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\锟斤拷锟缴匡拷锟斤拷指锟斤拷.ps1" -Course "!course!"
     pause
     goto menu
 )
 if "%pick%"=="7" (
     echo.
-    echo   把 考点分批\ 里 AI 写好的稿子拼成一份完整考点文档
+    echo   锟斤拷 锟斤拷锟斤拷锟斤拷锟絓 锟斤拷 AI 写锟矫的革拷锟斤拷拼锟斤拷一锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟侥碉拷
     echo.
-    set /p course=  课程名（例：大学物理）：
+    set /p course=  锟轿筹拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷学锟斤拷锟斤拷锟斤拷锟斤拷
     if not defined course goto menu
-    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\合并考点.ps1" -Course "!course!"
+    %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\锟较诧拷锟斤拷锟斤拷.ps1" -Course "!course!"
     pause
     goto menu
 )
 if "%pick%"=="8" (
     echo.
-    set /p course=  课程名（例：大学物理）：
+    set /p course=  锟轿筹拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷学锟斤拷锟斤拷锟斤拷锟斤拷
     if not defined course goto menu
     %PS% -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\progress.ps1" -Course "!course!" -Once
     pause
@@ -101,16 +103,16 @@ if "%pick%"=="8" (
 if "%pick%"=="9" (
     cls
     echo.
-    echo   探路：判断这套工具能不能用在你那个录播站。
-    echo     1. 浏览器打开你的录播站，进某门课，停在「视频列表页」或「任意一讲的播放页」
-    echo     2. 按 F12 打开 Console
-    echo     3. 把下面已复制的代码粘进去（Ctrl+V），回车
-    echo     4. 看最后的「结论」；报告已自动复制到剪贴板，可直接发人
+    echo   探路锟斤拷锟叫讹拷锟斤拷锟阶癸拷锟斤拷锟杰诧拷锟斤拷锟斤拷锟斤拷锟斤拷锟角革拷录锟斤拷站锟斤拷
+    echo     1. 锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷录锟斤拷站锟斤拷锟斤拷某锟脚课ｏ拷停锟节★拷锟斤拷频锟叫憋拷页锟斤拷锟斤拷锟斤拷锟斤拷一锟斤拷锟侥诧拷锟斤拷页锟斤拷
+    echo     2. 锟斤拷 F12 锟斤拷 Console
+    echo     3. 锟斤拷锟斤拷锟斤拷锟窖革拷锟狡的达拷锟斤拷粘锟斤拷去锟斤拷Ctrl+V锟斤拷锟斤拷锟截筹拷
+    echo     4. 锟斤拷锟斤拷锟侥★拷锟斤拷锟桔★拷锟斤拷锟斤拷锟斤拷锟斤拷锟皆讹拷锟斤拷锟狡碉拷锟斤拷锟斤拷锟藉，锟斤拷直锟接凤拷锟斤拷
     echo.
-    echo   报告说「尚无证据」时：点开一讲播放 5 秒，再粘一次。
+    echo   锟斤拷锟斤拷说锟斤拷锟斤拷锟斤拷证锟捷★拷时锟斤拷锟姐开一锟斤拷锟斤拷锟斤拷 5 锟诫，锟斤拷粘一锟轿★拷
     echo.
     %PS% -NoProfile -Command "Get-Content -LiteralPath '%ROOT%scripts\探路.js' -Raw -Encoding UTF8 | Set-Clipboard"
-    echo     探路代码已复制到剪贴板。
+    echo     探路锟斤拷锟斤拷锟窖革拷锟狡碉拷锟斤拷锟斤拷锟藉。
     pause
     goto menu
 )

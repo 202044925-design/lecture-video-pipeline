@@ -49,6 +49,10 @@ Write-Host '  （本工具不绑定具体学校：门户地址你自己开，地
 
 Show-Head '第 2 步：下载视频'
 
+if ($NoPause -and -not $Yes) {
+    throw '非交互下载必须同时传入 -Yes -NoPause；-NoPause 只关闭结束等待，不代表确认开始下载。'
+}
+
 # 没拖 CSV 就自动找最新的清单（抓地址脚本产出的是 <课程名>_<日期>.csv，早期版本是 清单_<日期>.csv，两种都认）
 if (-not $Csv) {
     $picks = @(
@@ -79,6 +83,17 @@ if (-not $Out) {
     # 目录名只取课程名：去掉 CSV 名里的日期尾巴，避免同一门课出现 <课程名> 和 <课程名>_<日期> 两个文件夹
     $stem = [IO.Path]::GetFileNameWithoutExtension($csvItem.Name) -replace '_\d{4}-\d{2}-\d{2}$', '' -replace '^清单_', ''
     $Out = Join-Path $LP_VIDEO_ROOT $stem
+    # v2.11：已有目录是「课程名 + 括注/后缀」时要复用，
+    # 不能另建一个裸课程名目录把整门课重下一遍。只在完全同名目录不存在时才走这里。
+    if (-not (Test-Path -LiteralPath $Out) -and (Test-Path -LiteralPath $LP_VIDEO_ROOT)) {
+        $hit = Get-ChildItem -LiteralPath $LP_VIDEO_ROOT -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -eq $stem -or $_.Name -like ($stem + '（*') -or $_.Name -like ($stem + '(*)') } |
+            Sort-Object { $_.Name.Length } | Select-Object -First 1
+        if ($hit) {
+            Write-Host ("  复用已有课程目录：" + $hit.Name) -ForegroundColor DarkGray
+            $Out = $hit.FullName
+        }
+    }
 }
 if (-not (Test-Path -LiteralPath $Out)) { New-Item -ItemType Directory -Path $Out -Force | Out-Null }
 Write-Host "  输出到：$Out" -ForegroundColor Gray

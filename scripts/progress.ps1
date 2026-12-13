@@ -55,24 +55,16 @@ function Build {
     }
     $n = $rows.Count
 
-    # 视频：一讲 1.4GB 上下。有的门户给 .ts、有的给 .mp4，只认一种会整段漏算 —— 两种都收。
-    # 只扫课程目录本层，不进 备份_课件版 / 试听样片 这些子目录。
+    # 视频：v2.11 统一判据 —— 媒体时长 ≥ 播放列表时长 × 0.97 才算成片。
+    # 与下载器、转写共用 Get-LpVideoReport，进度页不再自己发明阈值；残片保留、不删。
     $vid = @{}
     $vidBytes = 0
-    # 阈值和下载器共用同一口径（Get-LpMinOk）；下载器还在视频目录写了 _下载完成.json，
-    # 那里记了「哪个文件下完时多大」。有这个记录就以它为准 —— 进度页不再自己发明规则。
-    $minOk = Get-LpMinOk $vidDir 300MB $n
-    $doneMap = Read-LpDone $vidDir
-    Get-ChildItem $vidDir -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Extension -in '.ts', '.mp4' } | ForEach-Object {
-            if ($_.Name.Length -ge 2) {
-                $k = $_.Name.Substring(0, 2)
-                $rec = $doneMap[[IO.Path]::GetFileNameWithoutExtension($_.Name)]
-                $isOk = if ($rec) { $rec.bytes -eq $_.Length } else { $_.Length -ge $minOk }
-                if ($isOk) { $vid[$k] = 'ok'; $vidBytes += $_.Length }
-                else { $vid[$k] = 'part' }
-            }
-        }
+    $vidFrag = @()
+    $vRep = @(Get-LpVideoReport -Course $Course -Dir $vidDir)
+    foreach ($r in $vRep) {
+        if ($r.Complete) { $vid[$r.Key] = 'ok'; $vidBytes += $r.Bytes }
+        else { $vid[$r.Key] = 'part'; $vidFrag += ('{0}：{1}' -f $r.File, $r.Reason) }
+    }
     $vidGB = [math]::Round($vidBytes / 1GB, 1)
 
     # 字幕：覆盖率≥0.9 合格；no-audio 单独记
@@ -199,6 +191,9 @@ $bars
     # 早期课程没有 asr 状态文件，此时逐字稿存在但 asr 记 0，别显示成 0/N 唬人
     $asrTxt = if ($asrOk -eq 0 -and $txtOk -gt 0) { '—（早期课程无状态文件，见逐字稿）' } else { "$asrOk/$n" }
     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $vTxt · 转写 $asrTxt · 逐字稿 $txtOk/$hasAudio · 考点 $kpOk/$hasAudio$(if (-not $written) { ' · 页面无变化' })"
+    if ($vidFrag.Count) {
+        Write-Host ("残片 {0} 个（不算成片、不进转写、文件保留）：{1}" -f $vidFrag.Count, ($vidFrag -join '；')) -ForegroundColor DarkYellow
+    }
 }
 
 Build

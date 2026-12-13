@@ -1,10 +1,10 @@
-﻿# paths.ps1 · 路径解析：config.json > 环境变量 > 默认（用户目录）
+# paths.ps1 · 路径解析：config.json > 环境变量 > 默认（用户目录）
 # 别人拿到这个包，只要双击「首次配置.bat」选两个文件夹，什么都不用改。
 
 $LP_TOOL_ROOT = Split-Path $PSScriptRoot -Parent
 
 function Get-LpCfg([string]$key) {
-    $cfg = Join-Path $LP_TOOL_ROOT 'config.json'
+    $cfg = if ($env:LP_CONFIG_FILE) { $env:LP_CONFIG_FILE } else { Join-Path $LP_TOOL_ROOT 'config.json' }
     if (-not (Test-Path -LiteralPath $cfg)) { return $null }
     try { $o = Get-Content -LiteralPath $cfg -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $null }
     $v = $o.$key
@@ -21,12 +21,14 @@ function Get-LpPick([string]$cfgKey, [string]$envName, [string]$default) {
 }
 
 $home0 = $env:USERPROFILE
-# 默认：本机已有 D 盘目录就用它（我这台），否则落到用户目录（别人那台）
-$defVideo = Join-Path $home0 '录播课程'
-$defStudy = Join-Path $home0 '学习'
+# 默认优先放 D 盘，减少占用系统盘；没有 D 盘时退回用户目录。
+$dataRoot = if (Test-Path -LiteralPath 'D:\') { 'D:\' } else { $home0 }
+$defVideo = Join-Path $dataRoot '录播课程'
+$defStudy = Join-Path $dataRoot '学习'
 $LP_VIDEO_ROOT   = Get-LpPick 'videoRoot'   'LP_VIDEO_ROOT'   $defVideo
 $LP_STUDY_ROOT   = Get-LpPick 'studyRoot'   'LP_STUDY_ROOT'   $defStudy
 $LP_MANIFEST_DIR = Get-LpPick 'manifestDir' 'LP_MANIFEST_DIR' (Join-Path $LP_TOOL_ROOT '清单')
+if (-not $env:LP_HF_HOME) { $env:LP_HF_HOME = Join-Path $LP_STUDY_ROOT '_模型\huggingface' }
 
 # 模型：先用配置/环境变量；都没有就找工具内的 models\ 目录；再没有就用名字 medium，首次运行自动下载
 $LP_MODEL = Get-LpPick 'model' 'LP_MODEL' ''
@@ -108,7 +110,7 @@ function Get-LpMinOk([string]$dir, [int64]$floor = 300MB, [int]$expect = 0) {
 # ---- 时长对账：判断"下完了没有"的硬证据 ----
 # 大小阈值只能猜，讲与讲本身时长不同（1 小时和 2 小时都正常），单靠 90% 会把短讲误判成残片。
 # 真正可靠的判据是：文件时长 ≥ 播放列表总时长 × 0.97。
-function Get-LpPlaylistSeconds([string]$url) {
+function Get-LpPlaylistSeconds([string]$url, [int]$depth = 0) {
     if (-not $url) { return 0 }
     $curl = Join-Path $env:SystemRoot 'system32\curl.exe'
     if (-not (Test-Path -LiteralPath $curl)) { $curl = 'curl.exe' }
@@ -116,7 +118,23 @@ function Get-LpPlaylistSeconds([string]$url) {
     if ($txt -notmatch '#EXTM3U') { return 0 }
     $sum = 0.0
     foreach ($m in [regex]::Matches($txt, '#EXTINF:\s*([\d.]+)')) { $sum += [double]$m.Groups[1].Value }
-    return [int]$sum
+    if ($sum -gt 0) { return [int]$sum }
+    # 门户给的是 master playlist（几百字节、只有 EXT-X-STREAM-INF，没有 EXTINF）。
+    # 时长在子播放列表里，跟第一条 STREAM-INF 下去算；最多跟两层，防止自引用死循环。
+    if ($depth -lt 2) {
+        $lines = $txt -split "`r?`n"
+        for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -notmatch '^\s*#EXT-X-STREAM-INF') { continue }
+            for ($j = $i + 1; $j -lt $lines.Count; $j++) {
+                $u = $lines[$j].Trim()
+                if (-not $u -or $u.StartsWith('#')) { continue }
+                $base = if ($url -match '^(?<b>.*/)') { $Matches.b } else { $url }
+                $child = if ($u -match '^https?://') { $u } else { $base + $u }
+                return (Get-LpPlaylistSeconds $child ($depth + 1))
+            }
+        }
+    }
+    return 0
 }
 
 function Get-LpMediaSeconds([string]$path, [string]$ffmpeg) {
@@ -178,4 +196,141 @@ function Get-LpAsrStat([object]$o) {
         Dur     = $dur
         NoAudio = ($o.status -eq 'no-audio')
     }
+}
+
+# ===== v2.11 新增：清单 → 播放列表时长 → 「这一讲算不算成片」的唯一判据 =====
+# 全流程只有一条口径：媒体时长 ≥ 播放列表时长 × 0.97 才算成片（Complete）。
+# 不足 97% 一律 incomplete —— 不算成片、不额外算一讲、不作为转写输入；文件保留，不删。
+# 下载（Get-LectureVideo）、转写（转写.ps1）、进度（progress.ps1）三处都调 Get-LpVideoReport，
+# 不许任何一处再自己写一套阈值。
+
+function Get-LpManifestCsv([string]$Course) {
+    $hit = Get-ChildItem $LP_MANIFEST_DIR -Filter "*$Course*.csv" -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($hit) { return $hit.FullName }
+    return $null
+}
+
+# 清单 CSV（url,name）→ 哈希表：name → playlist 地址
+function Get-LpManifestMap([string]$Course) {
+    $map = @{}
+    $csv = Get-LpManifestCsv $Course
+    if (-not $csv) { return $map }
+    try {
+        foreach ($r in @(Import-Csv -LiteralPath $csv)) {
+            if ($r.name) { $map[[string]$r.name] = [string]$r.url }
+        }
+    } catch { }
+    return $map
+}
+
+# 时长缓存放在学习目录的 _中间文件 下，不往用户的视频目录里塞文件
+function Get-LpDurCacheFile([string]$Course) {
+    Join-Path (Join-Path (Join-Path $LP_STUDY_ROOT $Course) '_中间文件') '时长缓存.json'
+}
+
+function Read-LpDurCache([string]$Course) {
+    $o = @{ playlist = @{}; media = @{} }
+    $f = Get-LpDurCacheFile $Course
+    if (Test-Path -LiteralPath $f) {
+        try {
+            $j = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($j.playlist) { foreach ($p in $j.playlist.PSObject.Properties) { $o.playlist[$p.Name] = [int]$p.Value } }
+            if ($j.media) { foreach ($p in $j.media.PSObject.Properties) { $o.media[$p.Name] = [int]$p.Value } }
+        } catch { }
+    }
+    return $o
+}
+
+function Save-LpDurCache([string]$Course, $Cache) {
+    $f = Get-LpDurCacheFile $Course
+    New-Item -ItemType Directory -Path (Split-Path $f) -Force | Out-Null
+    $tmp = "$f.tmp"
+    (@{ playlist = $Cache.playlist; media = $Cache.media } | ConvertTo-Json -Depth 4) |
+        Set-Content -LiteralPath $tmp -Encoding UTF8
+    Move-Item -LiteralPath $tmp -Destination $f -Force
+}
+
+function Get-LpLectureKey([string]$BaseName) {
+    if ($BaseName -match '^(\d{1,2})_') { return ('{0:D2}' -f [int]$Matches[1]) }
+    return ''
+}
+
+function Get-LpCachedPlaylistSeconds([string]$Course, [string]$Name, [string]$Url, $Cache) {
+    if ($Cache.playlist.ContainsKey($Name) -and $Cache.playlist[$Name] -gt 0) { return [int]$Cache.playlist[$Name] }
+    if (-not $Url) { return 0 }
+    $s = Get-LpPlaylistSeconds $Url
+    if ($s -gt 0) { $Cache.playlist[$Name] = [int]$s; Save-LpDurCache $Course $Cache }
+    return [int]$s
+}
+
+function Get-LpCachedMediaSeconds([string]$Course, $File, [string]$Ffmpeg, $Cache) {
+    $key = "$($File.Name)|$($File.Length)"
+    if ($Cache.media.ContainsKey($key) -and $Cache.media[$key] -gt 0) { return [int]$Cache.media[$key] }
+    if (-not $Ffmpeg) { return 0 }
+    $s = Get-LpMediaSeconds $File.FullName $Ffmpeg
+    if ($s -gt 0) { $Cache.media[$key] = [int]$s; Save-LpDurCache $Course $Cache }
+    return [int]$s
+}
+
+# 每讲一行：按讲次归组（同讲可能有 .mp4 与 .ts 残片），取最大文件做代表
+function Get-LpVideoReport {
+    param([string]$Course, [string]$Dir, [switch]$NoProbe)
+    $urls  = Get-LpManifestMap $Course
+    $cache = Read-LpDurCache $Course
+    $done  = Read-LpDone $Dir
+    $ff = $null
+    if (-not $NoProbe) { try { $ff = Get-LpFfmpeg } catch { } }
+
+    $groups = @{}
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -in '.ts', '.mp4' })) {
+        $k = Get-LpLectureKey $f.BaseName
+        if (-not $k) { continue }   # 不符合 NN_日期 命名的一律不进统计（日志、备份等）
+        if (-not $groups.ContainsKey($k)) { $groups[$k] = @() }
+        $groups[$k] += $f
+    }
+
+    $out = @()
+    foreach ($k in ($groups.Keys | Sort-Object)) {
+        $list = @($groups[$k] | Sort-Object Length -Descending)
+        $best = $list[0]
+        $sec = 0
+        if (-not $NoProbe) {
+            $sec = Get-LpCachedMediaSeconds $Course $best $ff $cache
+            if ($sec -le 0 -and $done.ContainsKey($best.BaseName)) {
+                $record = $done[$best.BaseName]
+                if ([int64]$record.bytes -eq [int64]$best.Length -and [int]$record.sec -gt 0) {
+                    $sec = [int]$record.sec
+                }
+            }
+        }
+        $exp = 0
+        if ($urls.ContainsKey($best.BaseName)) {
+            $exp = Get-LpCachedPlaylistSeconds $Course $best.BaseName $urls[$best.BaseName] $cache
+        }
+        $ratio = 0.0
+        if ($exp -gt 0 -and $sec -gt 0) { $ratio = [math]::Round($sec / $exp, 3) }
+        $complete = ($exp -gt 0 -and $sec -gt 0 -and $sec -ge ($exp * 0.97))
+        $reason =
+            if ($NoProbe) { '未探测时长' }
+            elseif ($exp -le 0) { '没有播放列表时长，无法判定' }
+            elseif ($sec -le 0) { '读不到媒体时长' }
+            elseif ($complete) { 'ok' }
+            else { ('时长只有应有值的 {0:P0}（{1}/{2} 秒）' -f $ratio, $sec, $exp) }
+        $out += [pscustomobject]@{
+            Key      = $k
+            Name     = $best.BaseName
+            File     = $best.Name
+            Path     = $best.FullName
+            Bytes    = $best.Length
+            Sec      = $sec
+            ExpSec   = $exp
+            Ratio    = $ratio
+            Complete = $complete
+            Reason   = $reason
+            Dups     = @($list | Select-Object -Skip 1 | ForEach-Object { $_.Name })
+        }
+    }
+    return $out
 }

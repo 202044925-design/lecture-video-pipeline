@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)][string]$Course,
     [Parameter(Mandatory = $true)][string]$Json,
     [string]$Out
@@ -7,11 +7,14 @@
 # 把 [{date,url}] 写成 一键.ps1 认的标准清单 CSV（首行 url,name）
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path $PSScriptRoot -Parent
-if (-not $Out) { $Out = Join-Path $root '清单' }
+. (Join-Path $PSScriptRoot 'paths.ps1')
+# 默认落点跟 config.json 的 manifestDir 走（v2.11 修正：以前硬编码工具目录下的 清单\，
+# 配了隔离目录也会写回工具包，导致临时副本污染生产目录）
+if (-not $Out) { $Out = $LP_MANIFEST_DIR }
 if (-not (Test-Path -LiteralPath $Out)) { New-Item -ItemType Directory -Path $Out -Force | Out-Null }
 
-$items = @(Get-Content -LiteralPath $Json -Raw -Encoding UTF8 | ConvertFrom-Json)
+$parsed = Get-Content -LiteralPath $Json -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($parsed -is [System.Array]) { $items = $parsed } else { $items = @($parsed) }
 if (-not $items.Count) { throw "JSON 里没有课次：$Json" }
 
 $items = @($items | Sort-Object { $_.date })

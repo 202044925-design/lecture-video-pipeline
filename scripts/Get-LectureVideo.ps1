@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     校内录播（HLS）教师版下载器：一条地址 → 一个完整视频文件，按批并行。
 
@@ -169,39 +169,37 @@ if ($nourl.Count) {
     Write-Host ''
 }
 
-# 2) 跳过已完成，清理残片
-# 完整性判定统一走 paths.ps1 的 Get-LpMinOk（同目录最大文件的 90%；整批都小、且文件数已够讲次，才信这门课本来就小）
-if ($MaxSeconds -le 0) { $minOk = Get-LpMinOk $OutDir 300MB $plan.Count } else { $minOk = 1MB }
-$plateau = Get-LpPlateau $OutDir
-if ($MaxSeconds -le 0 -and $plateau -gt 0) {
-    Write-Host ("完整性基准：{0} MB，低于 {1} MB 算残片" -f [math]::Round($plateau / 1MB, 0), [math]::Round($minOk / 1MB, 0)) -ForegroundColor DarkGray
+# 2) 跳过已完成（v2.11 口径：媒体时长 ≥ 播放列表时长 × 0.97）
+#    残片既不当成品、也不当额外讲次、也不删除 —— 改名为 *_残片_时分秒 留证，再重下。
+$courseKey = Split-Path $OutDir -Leaf
+$report = @(Get-LpVideoReport -Course $courseKey -Dir $OutDir)
+if ($report.Count) {
+    Write-Host ("完整性判据：播放列表时长 × 0.97（已识别 {0} 讲媒体，其中成片 {1} 讲）" -f $report.Count, @($report | Where-Object Complete).Count) -ForegroundColor DarkGray
 }
-$doneMap = Read-LpDone $OutDir
 foreach ($p in $plan) {
     if ($p.st -eq 'nourl') { continue }
-    $path = Join-Path $OutDir $p.file
-    $len = Get-Len $path
-    if (-not $Force -and $len -gt 0) {
-        # ① 有完成记录且文件大小对得上 → 真下完了
-        $rec = $doneMap[$p.name]
-        if ($rec -and $rec.bytes -eq $len) { $p.st = 'skip'; $p.mb = [math]::Round($len / 1MB, 0); continue }
-        # ② 没记录：拿播放列表总时长对账（这是唯一能区分「短讲」和「残片」的办法）
-        $need = Get-LpPlaylistSeconds $p.url
-        if ($need -gt 0) {
-            $have = Get-LpMediaSeconds $path $ff
-            if ($have -ge [int]($need * 0.97)) {
-                Set-LpDone $OutDir $p.name $len $have
-                $p.st = 'skip'; $p.mb = [math]::Round($len / 1MB, 0); continue
-            }
-            Write-Host ("  {0} 只有 {1} 分钟、应有 {2} 分钟，按残片重下" -f $p.name, [math]::Round($have / 60, 0), [math]::Round($need / 60, 0)) -ForegroundColor Yellow
-        }
-        # ③ 拉不到播放列表（地址过期）时只能退回大小阈值
-        elseif ($len -ge $minOk) { $p.st = 'skip'; $p.mb = [math]::Round($len / 1MB, 0); continue }
+    $k = Get-LpLectureKey $p.name
+    $r = $report | Where-Object { $_.Key -eq $k } | Select-Object -First 1
+    if (-not $r) { continue }
+    if (-not $Force -and $r.Complete) {
+        $p.file = $r.File
+        $p.st = 'skip'
+        $p.mb = [math]::Round($r.Bytes / 1MB, 0)
+        Set-LpDone $OutDir $r.Name $r.Bytes $r.Sec
+        continue
     }
-    if ($len -gt 0) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+    if (-not $Force -and $r.Bytes -gt 0) {
+        $bak = Join-Path $OutDir ($r.Name + '_残片_' + (Get-Date -Format 'HHmmss') + [System.IO.Path]::GetExtension($r.File))
+        try {
+            Move-Item -LiteralPath $r.Path -Destination $bak -Force
+            Write-Host ("  {0} 不是成片（{1}）→ 改名保留为 {2}，准备重下" -f $r.File, $r.Reason, (Split-Path $bak -Leaf)) -ForegroundColor Yellow
+        } catch {
+            Write-Host ("  {0} 不是成片（{1}），但改名失败，按原路径继续" -f $r.File, $r.Reason) -ForegroundColor Yellow
+        }
+    }
 }
 $skipN = @($plan | Where-Object st -eq 'skip').Count
-if ($skipN) { Write-Host "已存在，跳过 $skipN 讲" -ForegroundColor DarkGray; Write-Host '' }
+if ($skipN) { Write-Host "已存在且时长合格，跳过 $skipN 讲" -ForegroundColor DarkGray; Write-Host '' }
 
 # 3) 分轮并行下载，每轮只补缺
 for ($round = 1; $round -le $Rounds; $round++) {
@@ -231,22 +229,28 @@ for ($round = 1; $round -le $Rounds; $round++) {
                 }
             }
         }
+        $after = @(Get-LpVideoReport -Course $courseKey -Dir $OutDir)
         foreach ($x in $procs) {
             $p = $x.job
             $sec = [math]::Round(((Get-Date) - $p.t0).TotalSeconds, 1)
             $len = Get-Len (Join-Path $OutDir $p.file)
             $p.mb = [math]::Round($len / 1MB, 0)
             $p.sec = $sec
-            if ($len -ge $minOk) {
+            $rr = $after | Where-Object { $_.Key -eq (Get-LpLectureKey $p.name) } | Select-Object -First 1
+            if ($rr -and $rr.Complete) {
                 $p.st = 'ok'
-                Set-LpDone $OutDir $p.name $len
+                Set-LpDone $OutDir $p.name $rr.Bytes $rr.Sec
                 $spd = if ($sec -gt 0) { [math]::Round($len / 1MB / $sec, 2) } else { 0 }
-                Write-Host ("   OK  {0} MB / {1}s / {2} MB/s" -f $p.mb, $sec, $spd) -ForegroundColor Green
-                Add-Content -LiteralPath $log -Value ("[{0}] {1} | OK | {2} MB | {3}s | {4} MB/s | {5}" -f (Get-Date -Format 'MM-dd HH:mm:ss'), $p.name, $p.mb, $sec, $spd, $p.url) -Encoding UTF8
+                Write-Host ("   OK  {0} MB / {1}s / {2} MB/s / 时长对账 {3:P0}" -f $p.mb, $sec, $spd, $rr.Ratio) -ForegroundColor Green
+                Add-Content -LiteralPath $log -Value ("[{0}] {1} | OK | {2} MB | {3}s | {4} MB/s | ratio={5} | {6}" -f (Get-Date -Format 'MM-dd HH:mm:ss'), $p.name, $p.mb, $sec, $spd, $rr.Ratio, $p.url) -Encoding UTF8
             } else {
-                Write-Host ("   失败（{0} MB / {1}s），删残片等下一轮" -f $p.mb, $sec) -ForegroundColor Yellow
-                Remove-Item -LiteralPath (Join-Path $OutDir $p.file) -Force -ErrorAction SilentlyContinue
-                Add-Content -LiteralPath $log -Value ("[{0}] {1} | FAIL | {2} MB | {3}s | {4}" -f (Get-Date -Format 'MM-dd HH:mm:ss'), $p.name, $p.mb, $sec, $p.url) -Encoding UTF8
+                $why = if ($rr) { $rr.Reason } else { '没有可判定的媒体文件' }
+                Write-Host ("   未通过时长对账（{0} MB / {1}s）：{2}；文件保留、改名为残片，不删" -f $p.mb, $sec, $why) -ForegroundColor Yellow
+                if ($rr -and $rr.Bytes -gt 0) {
+                    $bak = Join-Path $OutDir ($rr.Name + '_残片_' + (Get-Date -Format 'HHmmss') + [System.IO.Path]::GetExtension($rr.File))
+                    try { Move-Item -LiteralPath $rr.Path -Destination $bak -Force } catch { }
+                }
+                Add-Content -LiteralPath $log -Value ("[{0}] {1} | FAIL | {2} MB | {3}s | {4} | {5}" -f (Get-Date -Format 'MM-dd HH:mm:ss'), $p.name, $p.mb, $sec, $why, $p.url) -Encoding UTF8
             }
         }
         Write-Host ''
@@ -260,7 +264,13 @@ foreach ($p in $plan) {
     $path = Join-Path $OutDir $p.file
     $min = 0; $audio = $false
     if ($p.st -in 'ok', 'skip') {
-        $probe = & $ff -hide_banner -i $path 2>&1
+        $priorPreference = $ErrorActionPreference
+        try {
+            # Windows PowerShell 5.1 promotes native stderr to NativeCommandError; ffmpeg writes normal probe metadata there.
+            $ErrorActionPreference = 'Continue'
+            $probe = & $ff -hide_banner -i $path 2>&1
+        } catch { $probe = @($_.ToString()) }
+        finally { $ErrorActionPreference = $priorPreference }
         $g = [regex]::Match(($probe | Out-String), 'Duration: (\d+):(\d+):(\d+)')
         if ($g.Success) { $min = [math]::Round([int]$g.Groups[1].Value * 60 + [int]$g.Groups[2].Value + [int]$g.Groups[3].Value / 60, 1) }
         $audio = [bool](($probe | Out-String) -match 'Stream .*Audio:')

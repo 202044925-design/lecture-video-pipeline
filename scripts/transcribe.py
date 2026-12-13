@@ -95,9 +95,16 @@ def main():
     ap.add_argument('--beam-size', type=int, default=1)
     ap.add_argument('--flush-every', type=int, default=10)
     ap.add_argument('--prompt', default='', help='领域提示词，换课程时传入，留空则用通用提示')
+    ap.add_argument('--exclude-files', nargs='*', default=[],
+                    help='不参与转写的文件名（v2.11：时长不足 97% 的残片，由 转写.ps1 判片后传入）')
     args = ap.parse_args()
 
     files = list_files(args.src)
+    # 同一讲既有 .mp4 又有 .ts 残片时，list_files 只留一个；这里再按判片结果剔掉残片
+    excl = set(os.path.basename(x) for x in (args.exclude_files or []))
+    if excl:
+        files = {k: v for k, v in files.items() if os.path.basename(v) not in excl}
+        print(f'excluded fragments: {len(excl)}', flush=True)
     if not files:
         print(f'no mp4/ts found in {args.src}', flush=True)
         return
@@ -105,6 +112,24 @@ def main():
     targets = args.targets or sorted(files.keys())
     skip = set(args.skip)
     targets = [t for t in targets if t not in skip]
+
+    pending = []
+    for t in targets:
+        if t not in files:
+            continue
+        path = files[t]
+        stem = os.path.splitext(os.path.basename(path))[0]
+        outp = os.path.join(args.out, f"{stem}_字幕备份.json")
+        if os.path.exists(outp) and not args.force and done_ok(outp):
+            print(f"[{t}] exists, skip: {outp}", flush=True)
+            continue
+        if os.path.exists(outp) and not args.force:
+            print(f"[{t}] 已有 JSON 不完整（覆盖率不足），重新转写: {outp}", flush=True)
+        pending.append((t, path, outp))
+
+    if not pending:
+        print("no pending transcripts; Whisper model not loaded.", flush=True)
+        return
 
     model_tag = os.path.basename(os.path.normpath(args.model))
     print(f"loading model {args.model} (cpu int8, threads={os.cpu_count()}) ...", flush=True)
@@ -114,18 +139,8 @@ def main():
 
     prompt = args.prompt.strip()
 
-    for t in targets:
-        if t not in files:
-            continue
-        path = files[t]
+    for t, path, outp in pending:
         base = os.path.basename(path)
-        stem = os.path.splitext(base)[0]
-        outp = os.path.join(args.out, f"{stem}_字幕备份.json")
-        if os.path.exists(outp) and not args.force and done_ok(outp):
-            print(f"[{t}] exists, skip: {outp}", flush=True)
-            continue
-        if os.path.exists(outp) and not args.force:
-            print(f"[{t}] 已有 JSON 不完整（覆盖率不足），重新转写: {outp}", flush=True)
         dur = probe_duration(path)
         print(f"[{t}] extracting {base} dur={dur/60:.1f}min", flush=True)
         td = time.time()

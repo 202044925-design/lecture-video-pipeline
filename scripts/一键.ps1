@@ -1,5 +1,6 @@
 ﻿param(
     [string]$Csv,
+    [string]$Course,
     [string]$Out,
     [string]$AsrOut,
     [string]$Prompt,
@@ -99,8 +100,9 @@ try {
     if (-not (Test-Path -LiteralPath $Csv)) { throw "找不到清单：$Csv" }
     Say "清单：$Csv" 'Gray'
 
-    # ---------- 2. 自动识别课程名 ----------
-    $course = Get-CourseName $Csv
+    # ---------- 2. 使用本地课程名；未提供时才从清单地址识别 ----------
+    $course = if ($Course) { $Course.Trim() } else { Get-CourseName $Csv }
+    if ($Course -and ($course -match '[\\/]' -or $course -eq '.' -or $course -eq '..')) { throw '-Course 只接受课程名，不接受路径或路径跳转。' }
     if (-not $course) {
         $course = [System.IO.Path]::GetFileNameWithoutExtension($Csv) -replace '^清单_', ''
         Say "没能从地址里识别课程名，退回用文件名：$course" 'Yellow'
@@ -148,7 +150,8 @@ try {
 
     $vids = @(Get-ChildItem -LiteralPath $Out -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.mp4', '.ts' })
     if ($vids.Count -eq 0) { throw "下载没产出视频：$Out" }
-    Say "已下好 $($vids.Count) 讲" 'Green'
+    $lessonKeys = @($vids | ForEach-Object { Get-LpLectureKey $_.BaseName } | Where-Object { $_ } | Sort-Object -Unique)
+    Say "已下好 $($lessonKeys.Count) 讲（$($vids.Count) 个媒体文件）" 'Green'
 
     # ---------- 4. 转写 ----------
     Head '第 3 步：转写（medium 约 9 倍速，一讲 98 分钟约 11 分钟；large-v3 慢得多）'

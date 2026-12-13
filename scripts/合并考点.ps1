@@ -27,6 +27,39 @@ $outFile = Join-Path $work "考点\${Course}_考点.md"
 
 if (-not (Test-Path -LiteralPath $partDir)) { throw "没有分批稿目录：$partDir" }
 
+# 全新运行有起点记录时，旧稿和未完成的逐讲分析不能进入正式稿。
+$markerPath = Join-Path $partDir '_本轮.json'
+if (Test-Path -LiteralPath $markerPath) {
+    $run = Get-Content -LiteralPath $markerPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($run.schema -ne 1 -or $run.course -ne $Course -or -not $run.startedAtUtc) { throw "本轮记录无效：$markerPath" }
+    $started = [DateTime]::Parse($run.startedAtUtc).ToUniversalTime()
+    $lectures = @($run.lectures)
+    if (-not $lectures.Count) { throw "本轮记录没有讲次：$markerPath" }
+    $headPath = Join-Path $partDir '_header.md'
+    if (-not (Test-Path -LiteralPath $headPath)) { throw '本轮总览 _header.md 尚未生成；不能合并。' }
+    $required = @($headPath)
+    $txtDir = @((Join-Path $work '_中间文件\逐字稿'), (Join-Path $work '逐字稿')) |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $txtDir) { throw '本轮逐字稿目录不存在。' }
+    foreach ($lecture in $lectures) {
+        $n = [int]$lecture.no
+        $label = '{0:00}' -f $n
+        $draft = Join-Path $partDir "$label-$label.md"
+        if (-not (Test-Path -LiteralPath $draft)) { throw "本轮第 $label 讲分批稿缺失：$draft" }
+        $source = Join-Path $txtDir $lecture.transcript
+        if (-not (Test-Path -LiteralPath $source)) { throw "本轮逐字稿缺失：$source" }
+        if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $lecture.sha256) {
+            throw "第 $label 讲逐字稿自本轮开始后已改变，需重新分析：$source"
+        }
+        $draftText = [System.IO.File]::ReadAllText($draft, [System.Text.Encoding]::UTF8)
+        if ($draftText -notmatch "(?m)^## 第 $label 讲(?:\s|·)") { throw "第 $label 讲分批稿缺少对应讲次标题：$draft" }
+        $required += $draft
+    }
+    foreach ($file in $required) {
+        if ((Get-Item -LiteralPath $file).LastWriteTimeUtc -lt $started) { throw "本轮发现早于运行起点的旧稿：$file" }
+    }
+}
+
 # ---- 1. 定顺序：_header 最前，99- 附录最后，其余按文件名（01-03、04-05、07…24） ----
 $all   = Get-ChildItem -LiteralPath $partDir -Filter '*.md' -File | Sort-Object Name
 $head  = $all | Where-Object { $_.Name -eq '_header.md' }
@@ -84,6 +117,25 @@ else {
 $warn = @()
 $ctx  = @([regex]::Matches($final, '【第\s*(\d{1,2})\s*讲') | ForEach-Object { [int]$_.Groups[1].Value })
 $covered = @($ctx | Sort-Object -Unique)
+
+# 5.0 每个分批稿先按白名单校验；报出文件与行号，方便直接定位修订。
+$allowedLabels = @('【老师明确说明】', '【可能考·推测】', '【待核对】')
+$badLabels = @()
+foreach ($f in $parts) {
+    $fileLines = [System.IO.File]::ReadAllLines($f.FullName, [System.Text.Encoding]::UTF8)
+    for ($lineNo = 0; $lineNo -lt $fileLines.Length; $lineNo++) {
+        foreach ($match in [regex]::Matches($fileLines[$lineNo], '【([^】\r\n]+)】')) {
+            if ($allowedLabels -contains $match.Value) { continue }
+            $inner = $match.Groups[1].Value.Trim()
+            if ($inner -match '^第\s*\d{1,2}\s*讲(?:\s*[·•]\s*\d{1,3}:\d{2}(?:\s*[-–—]\s*\d{1,3}:\d{2})?)?$') { continue }
+            $badLabels += ('{0}:{1} {2}' -f $f.Name, ($lineNo + 1), $match.Value)
+        }
+    }
+}
+if ($badLabels.Count) {
+    $examples = ($badLabels | Select-Object -Unique | Select-Object -First 20) -join "`n  "
+    throw "标签规范错误：分类标签只允许【老师明确说明】【可能考·推测】【待核对】；课次时间引用【第 N 讲 · mm:ss】除外。发现 $($badLabels.Count) 处非标准中文方括号标签。分批稿位置：`n  $examples`n请先按文件和行号修正分批稿；未写入合并文件。"
+}
 
 # 5.1 讲次标注太少
 if ($covered.Count -eq 0) { $warn += '全篇没有【第 N 讲】标注 —— 分批稿里忘记标出处了？' }

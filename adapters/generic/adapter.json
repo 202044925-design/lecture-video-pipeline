@@ -1,0 +1,17 @@
+{
+  "id": "generic",
+  "name": "通用（可观察的 HLS / DASH / MP4）",
+  "version": 1,
+  "match": { "host": "*" },
+  "courseUrlRequired": [],
+  "lectureEnum": "课次枚举.js",
+  "playCrawl": "通用抓流.js",
+  "playPage": { "path": "", "params": {}, "carry": [] },
+  "streamFilter": [".m3u8", ".mpd", ".mp4"],
+  "limits": [
+    "只在页面能观察到明文 m3u8 / mpd / mp4 请求时可用",
+    "课次列表无法自动获得：需要用户提供各讲播放页地址，或人工点开后抓单讲",
+    "blob: 播放、加密 MSE、动态签名 token、DRM 站点一律不支持，直接说明做不了",
+    "不猜 URL 规律、不自动搜索站点"
+  ]
+}

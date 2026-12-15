@@ -19,8 +19,8 @@ if (-not (Test-Path -LiteralPath $Csv)) { throw "清单不存在：$Csv" }
 # 独立进程的工作目录不确定，所有路径必须先转绝对路径
 $Csv = (Resolve-Path -LiteralPath $Csv).Path
 if (-not $Course) { $Course = [IO.Path]::GetFileNameWithoutExtension((Split-Path $Csv -Leaf)) -replace '_\d{4}-\d{2}-\d{2}$', '' }
-if (-not $Out) { $Out = Join-Path $LP_VIDEO_ROOT $Course }
-if (-not $AsrOut) { $AsrOut = Join-Path (Join-Path $LP_STUDY_ROOT $Course) '_中间文件\字幕' }
+if (-not $Out) { $Out = Get-LpVideoDir $Course }
+if (-not $AsrOut) { $AsrOut = Join-Path (Get-LpCourseDir $Course) '_中间文件\字幕' }
 $Out = [IO.Path]::GetFullPath($Out)
 $AsrOut = [IO.Path]::GetFullPath($AsrOut)
 
@@ -142,3 +142,4 @@ Write-Host "已托管到独立进程 PID=$($p.Id)" -ForegroundColor Green
 Write-Host "作业脚本：$runner"
 Write-Host "日志：$log"
 Write-Host '关掉对话、息屏都不影响；机器睡眠才会停。'
+

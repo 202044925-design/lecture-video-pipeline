@@ -82,17 +82,13 @@ Write-Host ("  共 " + $rows.Count + ' 讲') -ForegroundColor Gray
 if (-not $Out) {
     # 目录名只取课程名：去掉 CSV 名里的日期尾巴，避免同一门课出现 <课程名> 和 <课程名>_<日期> 两个文件夹
     $stem = [IO.Path]::GetFileNameWithoutExtension($csvItem.Name) -replace '_\d{4}-\d{2}-\d{2}$', '' -replace '^清单_', ''
-    $Out = Join-Path $LP_VIDEO_ROOT $stem
+    $Out = Get-LpVideoDir $stem
     # v2.11：已有目录是「课程名 + 括注/后缀」时要复用，
     # 不能另建一个裸课程名目录把整门课重下一遍。只在完全同名目录不存在时才走这里。
-    if (-not (Test-Path -LiteralPath $Out) -and (Test-Path -LiteralPath $LP_VIDEO_ROOT)) {
-        $hit = Get-ChildItem -LiteralPath $LP_VIDEO_ROOT -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -eq $stem -or $_.Name -like ($stem + '（*') -or $_.Name -like ($stem + '(*)') } |
-            Sort-Object { $_.Name.Length } | Select-Object -First 1
-        if ($hit) {
-            Write-Host ("  复用已有课程目录：" + $hit.Name) -ForegroundColor DarkGray
-            $Out = $hit.FullName
-        }
+    $legacy = Get-LpLegacyVideoDir $stem
+    if (-not (Test-Path -LiteralPath $Out) -and (Test-Path -LiteralPath $legacy)) {
+        New-Item -ItemType Directory -Path (Split-Path -Parent $Out) -Force | Out-Null
+        Move-Item -LiteralPath $legacy -Destination $Out
     }
 }
 if (-not (Test-Path -LiteralPath $Out)) { New-Item -ItemType Directory -Path $Out -Force | Out-Null }
@@ -121,3 +117,4 @@ if (-not $Yes) {
 Write-Host ''
 Write-Host '  下载结束。' -ForegroundColor Green
 Wait-End
+

@@ -22,8 +22,9 @@ if (-not $Course) {
 }
 
 $work    = Get-LpCourseDir $Course
-$partDir = Join-Path $work '_中间文件\考点分批'
-$outFile = Join-Path $work "考点\${Course}_考点.md"
+$process = Get-LpProcessDir $Course
+$partDir = Join-Path $process '考点分批'
+$outFile = Join-Path (Get-LpFinalDir $Course) "${Course}_课堂重点.md"
 
 if (-not (Test-Path -LiteralPath $partDir)) { throw "没有分批稿目录：$partDir" }
 
@@ -38,7 +39,7 @@ if (Test-Path -LiteralPath $markerPath) {
     $headPath = Join-Path $partDir '_header.md'
     if (-not (Test-Path -LiteralPath $headPath)) { throw '本轮总览 _header.md 尚未生成；不能合并。' }
     $required = @($headPath)
-    $txtDir = @((Join-Path $work '_中间文件\逐字稿'), (Join-Path $work '逐字稿')) |
+    $txtDir = @((Join-Path $process '逐字稿'), (Join-Path $work '_中间文件\逐字稿'), (Join-Path $work '逐字稿')) |
         Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $txtDir) { throw '本轮逐字稿目录不存在。' }
     foreach ($lecture in $lectures) {
@@ -154,7 +155,7 @@ if (-not $Csv) {
 if ($Csv -and (Test-Path -LiteralPath $Csv)) {
     $total = @(Import-Csv -LiteralPath $Csv).Count
     # 当天录像没音轨的讲次不算缺（转写产出里会带 status: no-audio）
-    $asrDir = Join-Path $work '_中间文件\字幕'
+    $asrDir = Join-Path $process '字幕'
     $noAudioKeys = @()
     if (Test-Path -LiteralPath $asrDir) {
         Get-ChildItem -LiteralPath $asrDir -Filter '*.json' -File -ErrorAction SilentlyContinue | ForEach-Object {
@@ -175,7 +176,9 @@ if ($Csv -and (Test-Path -LiteralPath $Csv)) {
 $dir = Split-Path $outFile
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 if (Test-Path -LiteralPath $outFile) {
-    Copy-Item -LiteralPath $outFile -Destination ($outFile -replace '\.md$', '_上一版.md') -Force
+    $oldDir = Join-Path $process '旧稿'
+    New-Item -ItemType Directory -Path $oldDir -Force | Out-Null
+    Copy-Item -LiteralPath $outFile -Destination (Join-Path $oldDir ("${Course}_课堂重点_上一版.md")) -Force
 }
 $tmp = Join-Path $dir ('_tmp_' + [guid]::NewGuid().ToString('N') + '.md')
 [System.IO.File]::WriteAllText($tmp, $final, (New-Object System.Text.UTF8Encoding($false)))
@@ -195,4 +198,3 @@ if ($warn.Count) {
 else {
     Write-Host '校验通过：讲次连续、$ 成对、与清单对得上。' -ForegroundColor Green
 }
-

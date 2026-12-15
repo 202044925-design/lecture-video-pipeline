@@ -30,14 +30,16 @@ if (-not $csv -and -not (Test-Path -LiteralPath $vidDir)) {
 }
 $rowsFromName = $false
 $work = Get-LpCourseDir $Course
-$asrDir = Join-Path $work '_中间文件\字幕'
+$process = Get-LpProcessDir $Course
+$asrDir = Join-Path $process '字幕'
 $txtDir = @(
+    (Join-Path $process '逐字稿'),
     (Join-Path $work '_中间文件\逐字稿'),
     (Join-Path $work '逐字稿')
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-if (-not $txtDir) { $txtDir = Join-Path $work '_中间文件\逐字稿' }
-$kpFile = Join-Path $work "考点\${Course}_考点.md"
-$outFile = Join-Path $work '_中间文件\进度.html'
+if (-not $txtDir) { $txtDir = Join-Path $process '逐字稿' }
+$kpFile = Join-Path (Get-LpFinalDir $Course) "${Course}_课堂重点.md"
+$outFile = Join-Path $process '进度.html'
 
 function Build {
     if ($csv) {
@@ -200,7 +202,7 @@ Build
 # ---- 下一步：别让人对着一排数字自己猜 ----
 $studyDir = Get-LpCourseDir $Course
 $tDir2 = $txtDir
-$bDir2 = Join-Path $studyDir '_中间文件\考点分批'
+$bDir2 = Join-Path $process '考点分批'
 $kDir2 = Join-Path $studyDir '考点'
 $nTxt2 = @(Get-ChildItem -LiteralPath $tDir2 -Filter '*_逐字稿.txt' -File -ErrorAction SilentlyContinue).Count
 $nBatch2 = @(Get-ChildItem -LiteralPath $bDir2 -Filter '*.md' -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 200 }).Count
@@ -219,4 +221,3 @@ if (-not $Once) {
     Write-Host "每 $Every 秒自动重算一次，关掉这个窗口就停。"
     while ($true) { Start-Sleep -Seconds $Every; try { Build } catch { Write-Host "重算失败：$($_.Exception.Message)" } }
 }
-

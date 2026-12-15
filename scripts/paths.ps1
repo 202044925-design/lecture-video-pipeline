@@ -36,7 +36,13 @@ function Get-LpCourseDir([string]$Course) {
     return $direct
 }
 function Get-LpVideoDir([string]$Course) {
-    return (Join-Path (Join-Path (Get-LpCourseDir $Course) '原始数据') '视频')
+    return (Join-Path (Join-Path (Get-LpCourseDir $Course) '初始资料') '视频')
+}
+function Get-LpProcessDir([string]$Course) {
+    return (Join-Path (Join-Path (Get-LpCourseDir $Course) '过程文件') '录播处理')
+}
+function Get-LpFinalDir([string]$Course) {
+    return (Join-Path (Get-LpCourseDir $Course) 'AI生成资料')
 }
 function Get-LpLegacyVideoDir([string]$Course) {
     return (Join-Path $LP_VIDEO_ROOT $Course)
@@ -237,9 +243,9 @@ function Get-LpManifestMap([string]$Course) {
     return $map
 }
 
-# 时长缓存放在学习目录的 _中间文件 下，不往用户的视频目录里塞文件
+# 时长缓存放在过程文件下，不往用户的视频目录里塞文件
 function Get-LpDurCacheFile([string]$Course) {
-    Join-Path (Join-Path (Get-LpCourseDir $Course) '_中间文件') '时长缓存.json'
+    Join-Path (Get-LpProcessDir $Course) '时长缓存.json'
 }
 
 function Read-LpDurCache([string]$Course) {
@@ -347,4 +353,3 @@ function Get-LpVideoReport {
     }
     return $out
 }
-

@@ -5,7 +5,7 @@ param([switch]$NoPause)
 function Chk($label, $path) { "{0,-10} {1}  {2}" -f $label, $path, $(if (Test-Path -LiteralPath $path) { 'OK' } else { '还没有（首次运行会自动创建）' }) }
 
 "== 录播流水线自检 =="
-"视频位置   <学习根>\<学科>\原始数据\视频"
+"视频位置   <学习根>\<学科>\初始资料\视频"
 Chk '学习根'   $LP_STUDY_ROOT
 Chk '清单目录' $LP_MANIFEST_DIR
 if (-not (Test-Path -LiteralPath $LP_MANIFEST_DIR)) { "           （可选：没有清单也能按视频文件名推讲次；需要时把 CSV 放这里，或设 LP_MANIFEST_DIR）" }
@@ -25,4 +25,3 @@ if ($py) {
 }
 "== 自检结束 =="
 if (-not $NoPause) { Read-Host '按回车关闭' | Out-Null }
-

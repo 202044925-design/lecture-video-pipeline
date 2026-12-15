@@ -20,12 +20,12 @@ if (-not (Test-Path -LiteralPath $Csv)) { throw "清单不存在：$Csv" }
 $Csv = (Resolve-Path -LiteralPath $Csv).Path
 if (-not $Course) { $Course = [IO.Path]::GetFileNameWithoutExtension((Split-Path $Csv -Leaf)) -replace '_\d{4}-\d{2}-\d{2}$', '' }
 if (-not $Out) { $Out = Get-LpVideoDir $Course }
-if (-not $AsrOut) { $AsrOut = Join-Path (Get-LpCourseDir $Course) '_中间文件\字幕' }
+if (-not $AsrOut) { $AsrOut = Join-Path (Get-LpProcessDir $Course) '字幕' }
 $Out = [IO.Path]::GetFullPath($Out)
 $AsrOut = [IO.Path]::GetFullPath($AsrOut)
 
 $bin = $PSScriptRoot
-$jobDir = Join-Path $env:PUBLIC 'doubao_jobs'
+$jobDir = if (Test-Path -LiteralPath 'D:\') { 'D:\temp\doubao_jobs' } else { Join-Path $env:PUBLIC 'doubao_jobs' }
 New-Item -ItemType Directory -Path $jobDir -Force | Out-Null
 # 并发锁：同一门课同时只能有一个托管任务，避免两个进程写同一个目录。
 # 锁按课程名分开，所以不同的课可以各跑各的。
@@ -46,7 +46,9 @@ if (Test-Path -LiteralPath $lock) {
 }
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 $runner = Join-Path $jobDir ("run_$stamp.ps1")
-$log = Join-Path $Out ("后台日志_$stamp.txt")
+$logDir = Get-LpProcessDir $Course
+New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+$log = Join-Path $logDir ("后台日志_$stamp.txt")
 
 $tpl = @'
 # 由 后台跑.ps1 生成，独立进程执行；不要手工改
@@ -104,7 +106,7 @@ for ($i = 1; $i -le 3; $i++) {
 # 4. 转写（最多 2 轮，重跑只补缺）
 for ($i = 1; $i -le 2; $i++) {
     Log "转写第 $i 轮"
-    & (Join-Path $tool '转写.ps1') -InDir $dir -OutDir $asrOut -Course $course -Prompt $prompt -Yes -NoPause *>> (Join-Path $dir '转写_console.txt')
+    & (Join-Path $tool '转写.ps1') -InDir $dir -OutDir $asrOut -Course $course -Prompt $prompt -Yes -NoPause *>> (Join-Path (Split-Path $log -Parent) '转写_console.txt')
     $rc = $LASTEXITCODE
     $json = @(Get-ChildItem -LiteralPath $asrOut -Filter '*.json' -File -ErrorAction SilentlyContinue).Count
     Log "字幕 JSON $json 份（转写退出码 $rc）"
@@ -142,4 +144,3 @@ Write-Host "已托管到独立进程 PID=$($p.Id)" -ForegroundColor Green
 Write-Host "作业脚本：$runner"
 Write-Host "日志：$log"
 Write-Host '关掉对话、息屏都不影响；机器睡眠才会停。'
-

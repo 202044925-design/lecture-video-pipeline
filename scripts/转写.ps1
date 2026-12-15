@@ -95,10 +95,14 @@ try {
     if ($allVids.Count -eq 0) { throw "这个目录里没有 mp4 / ts 文件：$InDir" }
 
     $course = if ($Course) { $Course } else { Split-Path -Leaf $InDir }
+    if ($course -eq '视频' -and (Split-Path (Split-Path $InDir -Parent) -Leaf) -eq '初始资料') {
+        $course = Split-Path (Split-Path $InDir -Parent) -Parent | Split-Path -Leaf
+    }
     $work = Get-LpCourseDir $course
-    $stdSub = Join-Path $work '_中间文件\字幕'
+    $process = Get-LpProcessDir $course
+    $stdSub = Join-Path $process '字幕'
     $legacySub = Join-Path $work '字幕'
-    $stdTxt = Join-Path $work '_中间文件\逐字稿'
+    $stdTxt = Join-Path $process '逐字稿'
     if (-not $OutDir) { $OutDir = $stdSub }
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
     if (-not $TxtDir -or -not [System.IO.Path]::IsPathRooted($TxtDir)) { $TxtDir = $stdTxt }
@@ -261,4 +265,3 @@ finally {
 }
 if ($script:AsrFailed) { exit 1 }
 exit 0
-

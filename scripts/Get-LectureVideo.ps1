@@ -176,7 +176,7 @@ if ($nourl.Count) {
 # 2) 跳过已完成（v2.11 口径：媒体时长 ≥ 播放列表时长 × 0.97）
 #    残片既不当成品、也不当额外讲次、也不删除 —— 改名为 *_残片_时分秒 留证，再重下。
 $courseKey = Split-Path $OutDir -Leaf
-if ($courseKey -eq '视频' -and (Split-Path (Split-Path $OutDir -Parent) -Leaf) -eq '原始数据') {
+if ($courseKey -eq '视频' -and (Split-Path (Split-Path $OutDir -Parent) -Leaf) -eq '初始资料') {
     $courseKey = Split-Path (Split-Path $OutDir -Parent) -Parent | Split-Path -Leaf
 }
 $report = @(Get-LpVideoReport -Course $courseKey -Dir $OutDir)
@@ -306,4 +306,3 @@ Write-Host ("日志：{0}" -f $log)
 # 有缺讲就返回非 0，让上游（一键/后台跑）能看见，而不是一路绿灯
 if ($bad.Count -or $miss.Count) { exit 2 }
 exit 0
-

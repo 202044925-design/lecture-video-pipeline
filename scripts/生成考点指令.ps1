@@ -19,14 +19,16 @@ $bin = $PSScriptRoot
 . (Join-Path $bin 'paths.ps1')
 
 $courseDir = Get-LpCourseDir $Course
+$process = Get-LpProcessDir $Course
 # 逐字稿位置有两种历史形态：_中间文件\逐字稿（新）和 逐字稿（早期直接放课程根）
 $txtDir = @(
+    (Join-Path $process '逐字稿'),
     (Join-Path $courseDir '_中间文件\逐字稿'),
     (Join-Path $courseDir '逐字稿')
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-if (-not $txtDir) { $txtDir = Join-Path $courseDir '_中间文件\逐字稿' }
-$batchDir = Join-Path $courseDir '_中间文件\考点分批'
-$finalMd = Join-Path $courseDir ('考点\' + $Course + '_考点.md')
+if (-not $txtDir) { $txtDir = Join-Path $process '逐字稿' }
+$batchDir = Join-Path $process '考点分批'
+$finalMd = Join-Path (Get-LpFinalDir $Course) ($Course + '_课堂重点.md')
 
 function Wait-End { if (-not $NoPause) { Read-Host '按回车关闭' | Out-Null } }
 function Pad2($n) { ([string]$n).PadLeft(2, '0') }
@@ -134,7 +136,7 @@ try {
     }
 
     $stamp = Get-Date -Format 'yyyyMMdd'
-    $outFile = Join-Path $courseDir "_中间文件\给AI的指令_$stamp.txt"
+    $outFile = Join-Path $process "给AI的指令_$stamp.txt"
     $allText = ''
     foreach ($t in $texts) {
         $allText += ('=' * 60) + "`r`n" + "【第 $($t.Label) 讲】" + "`r`n" + ('=' * 60) + "`r`n" + $t.Text + "`r`n`r`n"
@@ -177,4 +179,3 @@ catch {
     Wait-End
     exit 1
 }
-

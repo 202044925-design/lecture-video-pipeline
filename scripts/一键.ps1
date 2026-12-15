@@ -119,7 +119,7 @@ try {
             Say "旧视频已归入：$Out" 'Yellow'
         }
     }
-    $asrOut = if ($AsrOut) { $AsrOut } else { Join-Path (Get-LpCourseDir $course) '_中间文件\字幕' }
+    $asrOut = if ($AsrOut) { $AsrOut } else { Join-Path (Get-LpProcessDir $course) '字幕' }
     Say "视频：$Out"
     Say "逐字稿：$asrOut"
 
@@ -209,4 +209,3 @@ finally {
 }
 if ($script:OneClickFailed) { exit 1 }
 exit 0
-

@@ -6,24 +6,9 @@ $bin = $PSScriptRoot
 
 function Get-CleanupTargets([string]$courseDir) {
     $targets = @()
-    $workDir = Join-Path $courseDir '_中间文件'
+    $workDir = Join-Path $courseDir '过程文件'
     if (Test-Path -LiteralPath $workDir -PathType Container) {
-        $targets += [pscustomobject]@{ Path = $workDir; Kind = '课程转写与考点处理中间文件' }
-    }
-    $pack = Join-Path $courseDir '考试包'
-    foreach ($name in @('md源文件', '_内部')) {
-        $path = Join-Path $pack $name
-        if (-not (Test-Path -LiteralPath $path -PathType Container)) { continue }
-        if ($name -eq '_内部') {
-            $children = @(Get-ChildItem -LiteralPath $path -Force -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -ne '旧产物' })
-            if ($children.Count) {
-                $targets += [pscustomobject]@{ Path = $path; Kind = '考试包生成记录与缓存（保留旧产物归档）'; PreserveOld = $true }
-            }
-        }
-        else {
-            $targets += [pscustomobject]@{ Path = $path; Kind = '考试包排版源文件' }
-        }
+        $targets += [pscustomobject]@{ Path = $workDir; Kind = '本学科的过程文件' }
     }
     return $targets
 }
@@ -35,10 +20,12 @@ if (-not (Test-Path -LiteralPath $studyRoot -PathType Container)) {
 
 if ($Course) {
     if ($Course -match '[\\/]' -or $Course -in '.', '..') { throw '课程名只能是单个目录名。' }
-    $courseDirs = @(Join-Path $studyRoot $Course)
+    $courseDirs = @(Get-LpCourseDir $Course)
 }
 else {
-    $courseDirs = @(Get-ChildItem -LiteralPath $studyRoot -Directory -Force | ForEach-Object { $_.FullName })
+    $courseDirs = @(Get-ChildItem -LiteralPath $studyRoot -Directory -Force | Where-Object { $_.Name -notin @('_模型','考完学科') } | ForEach-Object { $_.FullName })
+    $finished = Join-Path $studyRoot '考完学科'
+    if (Test-Path -LiteralPath $finished) { $courseDirs += @(Get-ChildItem -LiteralPath $finished -Directory -Force | ForEach-Object { $_.FullName }) }
 }
 
 $plan = @()
@@ -57,7 +44,7 @@ if (-not $plan.Count) {
     exit 0
 }
 
-Write-Host '本次只会处理以下中间文件；视频、考点稿、PDF、红蓝手册、图片、清单和旧产物归档都会保留：' -ForegroundColor Cyan
+Write-Host '本次清理以下过程文件；初始资料、PPT、题目和 AI 生成的正式资料保留：' -ForegroundColor Cyan
 $plan | ForEach-Object { Write-Host ("  [{0}] {1}  —  {2}" -f $_.Course, $_.Path, $_.Kind) }
 $answer = Read-Host '确认清理请输入 Y；其他输入均取消'
 if ($answer -notin @('Y', 'y')) {
@@ -75,4 +62,4 @@ foreach ($item in $plan) {
         Remove-Item -LiteralPath $item.Path -Recurse -Force
     }
 }
-Write-Host '处理中间文件已清理；最终考点稿、PDF 和原始视频保留。' -ForegroundColor Green
+Write-Host '过程文件已清理；正式资料和原始视频保留。' -ForegroundColor Green

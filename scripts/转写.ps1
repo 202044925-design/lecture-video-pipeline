@@ -95,7 +95,7 @@ try {
     if ($allVids.Count -eq 0) { throw "这个目录里没有 mp4 / ts 文件：$InDir" }
 
     $course = if ($Course) { $Course } else { Split-Path -Leaf $InDir }
-    $work = Join-Path $LP_STUDY_ROOT $course
+    $work = Get-LpCourseDir $course
     $stdSub = Join-Path $work '_中间文件\字幕'
     $legacySub = Join-Path $work '字幕'
     $stdTxt = Join-Path $work '_中间文件\逐字稿'
@@ -261,3 +261,4 @@ finally {
 }
 if ($script:AsrFailed) { exit 1 }
 exit 0
+

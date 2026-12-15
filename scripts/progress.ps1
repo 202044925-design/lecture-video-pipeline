@@ -19,18 +19,17 @@ if (-not $Course) {
 }
 
 # 视频目录：名字可能带教师名（如「某课程（某老师）」），先精确再前缀匹配
-$vidRoot = $LP_VIDEO_ROOT
-$vidDir = Join-Path $vidRoot $Course
+$vidDir = Get-LpVideoDir $Course
 if (-not (Test-Path -LiteralPath $vidDir)) {
-    $hit = Get-ChildItem $vidRoot -Directory | Where-Object { $_.Name -like "$Course*" } | Select-Object -First 1
-    if ($hit) { $vidDir = $hit.FullName }
+    $legacy = Get-LpLegacyVideoDir $Course
+    if (Test-Path -LiteralPath $legacy) { $vidDir = $legacy }
 }
 # 没有清单也能看：早年手工批量下的课程只有 01_2026-09-08.mp4 这种文件名，按文件名前两位反推讲次
 if (-not $csv -and -not (Test-Path -LiteralPath $vidDir)) {
     throw "既没有清单 CSV，也没有视频目录：$vidDir"
 }
 $rowsFromName = $false
-$work = Join-Path $LP_STUDY_ROOT $Course
+$work = Get-LpCourseDir $Course
 $asrDir = Join-Path $work '_中间文件\字幕'
 $txtDir = @(
     (Join-Path $work '_中间文件\逐字稿'),
@@ -199,7 +198,7 @@ $bars
 Build
 
 # ---- 下一步：别让人对着一排数字自己猜 ----
-$studyDir = Join-Path $LP_STUDY_ROOT $Course
+$studyDir = Get-LpCourseDir $Course
 $tDir2 = $txtDir
 $bDir2 = Join-Path $studyDir '_中间文件\考点分批'
 $kDir2 = Join-Path $studyDir '考点'
@@ -220,3 +219,4 @@ if (-not $Once) {
     Write-Host "每 $Every 秒自动重算一次，关掉这个窗口就停。"
     while ($true) { Start-Sleep -Seconds $Every; try { Build } catch { Write-Host "重算失败：$($_.Exception.Message)" } }
 }
+

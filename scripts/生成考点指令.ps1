@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 $bin = $PSScriptRoot
 . (Join-Path $bin 'paths.ps1')
 
-$courseDir = Join-Path $LP_STUDY_ROOT $Course
+$courseDir = Get-LpCourseDir $Course
 # 逐字稿位置有两种历史形态：_中间文件\逐字稿（新）和 逐字稿（早期直接放课程根）
 $txtDir = @(
     (Join-Path $courseDir '_中间文件\逐字稿'),
@@ -177,3 +177,4 @@ catch {
     Wait-End
     exit 1
 }
+

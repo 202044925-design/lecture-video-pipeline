@@ -21,7 +21,7 @@ if (-not $Course) {
     exit 1
 }
 
-$work    = Join-Path $LP_STUDY_ROOT $Course
+$work    = Get-LpCourseDir $Course
 $partDir = Join-Path $work '_中间文件\考点分批'
 $outFile = Join-Path $work "考点\${Course}_考点.md"
 
@@ -195,3 +195,4 @@ if ($warn.Count) {
 else {
     Write-Host '校验通过：讲次连续、$ 成对、与清单对得上。' -ForegroundColor Green
 }
+

@@ -45,6 +45,10 @@ function Get-LpFinalDir([string]$Course) {
     return (Join-Path (Get-LpCourseDir $Course) 'AI生成资料')
 }
 function Get-LpLegacyVideoDir([string]$Course) {
+    $oldCourseDir = Join-Path (Join-Path (Get-LpCourseDir $Course) '原始数据') '视频'
+    if (Test-Path -LiteralPath $oldCourseDir -PathType Container) { return $oldCourseDir }
+    $oldDirect = Join-Path (Get-LpCourseDir $Course) '视频'
+    if (Test-Path -LiteralPath $oldDirect -PathType Container) { return $oldDirect }
     return (Join-Path $LP_VIDEO_ROOT $Course)
 }
 if (-not $env:LP_HF_HOME) { $env:LP_HF_HOME = Join-Path $LP_STUDY_ROOT '_模型\huggingface' }

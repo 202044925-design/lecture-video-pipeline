@@ -32,6 +32,10 @@ $rowsFromName = $false
 $work = Get-LpCourseDir $Course
 $process = Get-LpProcessDir $Course
 $asrDir = Join-Path $process '字幕'
+if (-not (Test-Path -LiteralPath $asrDir)) {
+    $oldAsrDir = Join-Path $work '_中间文件\字幕'
+    if (Test-Path -LiteralPath $oldAsrDir) { $asrDir = $oldAsrDir }
+}
 $txtDir = @(
     (Join-Path $process '逐字稿'),
     (Join-Path $work '_中间文件\逐字稿'),

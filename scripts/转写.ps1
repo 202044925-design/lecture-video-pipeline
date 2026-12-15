@@ -101,7 +101,8 @@ try {
     $work = Get-LpCourseDir $course
     $process = Get-LpProcessDir $course
     $stdSub = Join-Path $process '字幕'
-    $legacySub = Join-Path $work '字幕'
+    $oldMiddleSub = Join-Path $work '_中间文件\字幕'
+    $legacySub = if (Test-Path -LiteralPath $oldMiddleSub -PathType Container) { $oldMiddleSub } else { Join-Path $work '字幕' }
     $stdTxt = Join-Path $process '逐字稿'
     if (-not $OutDir) { $OutDir = $stdSub }
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null

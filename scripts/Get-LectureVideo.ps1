@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     校内录播（HLS）教师版下载器：一条地址 → 一个完整视频文件，按批并行。
 
@@ -58,7 +58,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
-if (-not $OutDir) { $OutDir = $LP_VIDEO_ROOT }
+if (-not $OutDir) {
+    $courseHint = if ($Manifest) { [IO.Path]::GetFileNameWithoutExtension($Manifest) -replace '_\d{4}-\d{2}-\d{2}$', '' -replace '^清单_', '' } else { $Name }
+    if (-not $courseHint) { throw '未指定课程名，请传 -OutDir 或使用带课程名的清单' }
+    $OutDir = Get-LpVideoDir $courseHint
+}
 if ($Parallel -lt 1) { $Parallel = 1 }
 if ($Parallel -gt 8) { $Parallel = 8 }
 
@@ -172,6 +176,9 @@ if ($nourl.Count) {
 # 2) 跳过已完成（v2.11 口径：媒体时长 ≥ 播放列表时长 × 0.97）
 #    残片既不当成品、也不当额外讲次、也不删除 —— 改名为 *_残片_时分秒 留证，再重下。
 $courseKey = Split-Path $OutDir -Leaf
+if ($courseKey -eq '视频' -and (Split-Path (Split-Path $OutDir -Parent) -Leaf) -eq '原始数据') {
+    $courseKey = Split-Path (Split-Path $OutDir -Parent) -Parent | Split-Path -Leaf
+}
 $report = @(Get-LpVideoReport -Course $courseKey -Dir $OutDir)
 if ($report.Count) {
     Write-Host ("完整性判据：播放列表时长 × 0.97（已识别 {0} 讲媒体，其中成片 {1} 讲）" -f $report.Count, @($report | Where-Object Complete).Count) -ForegroundColor DarkGray
@@ -299,3 +306,4 @@ Write-Host ("日志：{0}" -f $log)
 # 有缺讲就返回非 0，让上游（一键/后台跑）能看见，而不是一路绿灯
 if ($bad.Count -or $miss.Count) { exit 2 }
 exit 0
+

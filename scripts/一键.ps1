@@ -111,19 +111,15 @@ try {
     Say "课程：$course（$($rows.Count) 讲）" 'Cyan'
 
     if (-not $Out) {
-        $base = Join-Path $LP_VIDEO_ROOT $course
-        $exist = @()
-        if (Test-Path -LiteralPath $LP_VIDEO_ROOT) {
-            $exist = @(Get-ChildItem -LiteralPath $LP_VIDEO_ROOT -Directory -ErrorAction SilentlyContinue |
-                    Where-Object { $_.Name -eq $course -or $_.Name -like "$course*" })
+        $Out = Get-LpVideoDir $course
+        $legacy = Get-LpLegacyVideoDir $course
+        if (-not (Test-Path -LiteralPath $Out) -and (Test-Path -LiteralPath $legacy)) {
+            New-Item -ItemType Directory -Path (Split-Path -Parent $Out) -Force | Out-Null
+            Move-Item -LiteralPath $legacy -Destination $Out
+            Say "旧视频已归入：$Out" 'Yellow'
         }
-        if ($exist.Count -and -not (Test-Path -LiteralPath $base)) {
-            $Out = $exist[0].FullName
-            Say "已有同名课程目录，直接复用：$Out" 'Yellow'
-        }
-        else { $Out = $base }
     }
-    $asrOut = if ($AsrOut) { $AsrOut } else { Join-Path $LP_STUDY_ROOT (Join-Path $course '_中间文件\字幕') }
+    $asrOut = if ($AsrOut) { $AsrOut } else { Join-Path (Get-LpCourseDir $course) '_中间文件\字幕' }
     Say "视频：$Out"
     Say "逐字稿：$asrOut"
 
@@ -213,3 +209,4 @@ finally {
 }
 if ($script:OneClickFailed) { exit 1 }
 exit 0
+

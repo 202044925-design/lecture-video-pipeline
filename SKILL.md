@@ -5,7 +5,7 @@ description: Use when 用户要处理校内录播课，包括下载视频、转�
 
 # 录播课流水线
 
-当前版本 v2.18.12。版本号以 `VERSION` 为准；`开始使用.bat` 与本文档必须保持一致。
+当前版本 v2.18.13。版本号以 `VERSION` 为准；`开始使用.bat` 与本文档必须保持一致。
 
 ## 开始前先收集最少信息
 
@@ -49,10 +49,10 @@ description: Use when 用户要处理校内录播课，包括下载视频、转�
 |---|---|---|
 | `LP_VIDEO_ROOT` | 旧视频根 | 只用于发现旧版视频并迁入新位置 |
 | `LP_STUDY_ROOT` | `<学习根>` | `<课程>\AI生成资料\<课程>_课堂重点.md`、`<课程>\过程文件\录播处理\{字幕,逐字稿,考点分批,进度.html}` |
-| `LP_MANIFEST_DIR` | `<技能根>\清单` | `<课程>_YYYY-MM-DD.csv`，两列 `url,name` |
+| `LP_MANIFEST_DIR` | `<技能根>\清单` | 浏览器下载清单的旧版/临时导入入口；正式清单保存到 `<课程>\初始资料\抓流清单\` |
 | `LP_MODEL` / `LP_PYTHON` / `LP_FFMPEG` | 自动探测 | whisper 模型目录、解释器、ffmpeg |
 
-课程目录外层是 `PPT\`、`题目\`、`AI生成资料\`。原视频放 `初始资料\视频\`；字幕、逐字稿、分讲稿和进度放 `过程文件\录播处理\`。正式课堂重点为 `AI生成资料\<课程>_课堂重点.md`；第二工具的正式 PDF 在 `AI生成资料\考试包\`。用户另行整理的口述重点如存在，可放 `AI生成资料\口述重点\`；第一工具不创建空目录。清理脚本先列出目标并二次确认，只清过程文件。
+课程目录外层是 `PPT\`、`题目\`、`AI生成资料\`。原视频和抓流 CSV 分别放 `初始资料\视频\`、`初始资料\抓流清单\`；字幕、逐字稿、分讲稿和进度放 `过程文件\录播处理\`。正式课堂重点为 `AI生成资料\<课程>_课堂重点.md`；第二工具的正式 PDF 在 `AI生成资料\考试包\`。用户另行整理的口述重点如存在，可放 `AI生成资料\口述重点\`；第一工具不创建空目录。清理脚本先列出目标并二次确认，只清过程文件。
 
 ## 0. 先自检
 
@@ -99,13 +99,13 @@ Windows PowerShell 5.1 的 ConvertFrom-Json 可能把 JSON 数组作为单个数
 
 ```powershell
 # 先认一遍：课程名、讲次数、输出路径对不对
-pwsh -NoProfile -File scripts/一键.ps1 -Csv 清单\<课程>_2026-12-04.csv -Course "<本地课程名>" -DryRun -NoPause
+pwsh -NoProfile -File scripts/一键.ps1 -Csv "<学习根>\<课程>\初始资料\抓流清单\<课程>_2026-12-04.csv" -Course "<本地课程名>" -DryRun -NoPause
 
 # 真跑（下载 + 转写）
-pwsh -NoProfile -File scripts/一键.ps1 -Csv 清单\<课程>_2026-12-04.csv -Course "<本地课程名>" -NoGrab -NoPause
+pwsh -NoProfile -File scripts/一键.ps1 -Csv "<学习根>\<课程>\初始资料\抓流清单\<课程>_2026-12-04.csv" -Course "<本地课程名>" -NoGrab -NoPause
 
 # 只下载
-pwsh -NoProfile -File scripts/跑.ps1 -Step Down -Csv 清单\<课程>.csv -Parallel 4 -Yes -NoPause
+pwsh -NoProfile -File scripts/跑.ps1 -Step Down -Csv "<学习根>\<课程>\初始资料\抓流清单\<课程>.csv" -Parallel 4 -Yes -NoPause
 ```
 
 非交互下载必须同时传 `-Yes -NoPause`；只传 `-NoPause` 会立即报错，不等待输入。转写会先检查字幕：全部目标都已有合格 JSON（含 `no-audio`）时跳过模型加载；确需转写时，模型缓存默认放在 `<学习根>\_模型\huggingface`，可用环境变量 `LP_HF_HOME` 覆盖。

@@ -34,7 +34,7 @@ function Wait-End { if (-not $NoPause) { Read-Host '按回车关闭' | Out-Null 
 
 function Find-NewestCsv($since) {
     $best = $null
-    foreach ($d in @((Join-Path $env:USERPROFILE 'Downloads'), $box)) {
+    foreach ($d in @((Join-Path $env:USERPROFILE 'Downloads')) + @(Get-LpManifestSearchDirs)) {
         if (-not (Test-Path -LiteralPath $d)) { continue }
         foreach ($f in @(Get-ChildItem -LiteralPath $d -Filter '*.csv' -File -ErrorAction SilentlyContinue)) {
             # 只认抓地址脚本产出的那种：首行是 url,name
@@ -128,6 +128,19 @@ try {
         Say '试运行：只做识别，不下载不转写。' 'Yellow'
         Say '去掉 -DryRun 就是真跑。'
         Wait-End; return
+    }
+
+    # 浏览器下载目录和旧清单目录只是入口；正式清单随课程保存。
+    $courseManifest = Get-LpManifestDir $course
+    if ((Split-Path -Parent $Csv) -ne $courseManifest) {
+        New-Item -ItemType Directory -Path $courseManifest -Force | Out-Null
+        $targetCsv = Join-Path $courseManifest (Split-Path -Leaf $Csv)
+        if (-not (Test-Path -LiteralPath $targetCsv)) { Copy-Item -LiteralPath $Csv -Destination $targetCsv }
+        elseif ((Get-FileHash -LiteralPath $Csv).Hash -ne (Get-FileHash -LiteralPath $targetCsv).Hash) {
+            throw "课程清单已有同名不同内容文件，请先核对：$targetCsv"
+        }
+        $Csv = $targetCsv
+        Say "课程清单：$Csv" 'Gray'
     }
 
     # ---------- 3. 下载 ----------

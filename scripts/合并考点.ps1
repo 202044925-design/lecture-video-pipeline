@@ -149,8 +149,7 @@ foreach ($l in ($final -split "`n")) {
 }
 # 5.3 与清单对账：缺讲 / 多讲
 if (-not $Csv) {
-    $guess = Get-ChildItem $LP_MANIFEST_DIR -Filter "*$Course*.csv" -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Desc | Select-Object -First 1
-    if ($guess) { $Csv = $guess.FullName }
+    $Csv = Get-LpManifestCsv $Course
 }
 if ($Csv -and (Test-Path -LiteralPath $Csv)) {
     $total = @(Import-Csv -LiteralPath $Csv).Count

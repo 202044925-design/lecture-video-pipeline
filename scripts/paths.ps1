@@ -44,6 +44,21 @@ function Get-LpProcessDir([string]$Course) {
 function Get-LpFinalDir([string]$Course) {
     return (Join-Path (Get-LpCourseDir $Course) 'AI生成资料')
 }
+function Get-LpManifestDir([string]$Course) {
+    return (Join-Path (Join-Path (Get-LpCourseDir $Course) '初始资料') '抓流清单')
+}
+function Get-LpManifestSearchDirs {
+    $dirs = @($LP_MANIFEST_DIR)
+    foreach ($parent in @($LP_STUDY_ROOT, (Join-Path $LP_STUDY_ROOT '考完学科'))) {
+        if (-not (Test-Path -LiteralPath $parent -PathType Container)) { continue }
+        foreach ($courseDir in @(Get-ChildItem -LiteralPath $parent -Directory -ErrorAction SilentlyContinue)) {
+            if ($courseDir.Name -in @('_模型', '考完学科')) { continue }
+            $d = Join-Path (Join-Path $courseDir.FullName '初始资料') '抓流清单'
+            if (Test-Path -LiteralPath $d -PathType Container) { $dirs += $d }
+        }
+    }
+    return @($dirs | Select-Object -Unique)
+}
 function Get-LpLegacyVideoDir([string]$Course) {
     $oldCourseDir = Join-Path (Join-Path (Get-LpCourseDir $Course) '原始数据') '视频'
     if (Test-Path -LiteralPath $oldCourseDir -PathType Container) { return $oldCourseDir }
@@ -228,9 +243,17 @@ function Get-LpAsrStat([object]$o) {
 # 不许任何一处再自己写一套阈值。
 
 function Get-LpManifestCsv([string]$Course) {
-    $hit = Get-ChildItem $LP_MANIFEST_DIR -Filter "*$Course*.csv" -File -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($hit) { return $hit.FullName }
+    $courseDir = Get-LpManifestDir $Course
+    if (Test-Path -LiteralPath $courseDir -PathType Container) {
+        $hit = Get-ChildItem -LiteralPath $courseDir -Filter '*.csv' -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    foreach ($dir in @(Get-LpManifestSearchDirs)) {
+        $hit = Get-ChildItem -LiteralPath $dir -Filter "*$Course*.csv" -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
     return $null
 }
 

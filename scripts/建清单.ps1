@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$Course,
     [Parameter(Mandatory = $true)][string]$Json,
     [string]$Out
@@ -8,9 +8,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
-# 默认落点跟 config.json 的 manifestDir 走（v2.11 修正：以前硬编码工具目录下的 清单\，
-# 配了隔离目录也会写回工具包，导致临时副本污染生产目录）
-if (-not $Out) { $Out = $LP_MANIFEST_DIR }
+# 清单是课程原始输入，默认与该课程放在一起；-Out 仍可显式覆盖。
+if (-not $Out) { $Out = Get-LpManifestDir $Course }
 if (-not (Test-Path -LiteralPath $Out)) { New-Item -ItemType Directory -Path $Out -Force | Out-Null }
 
 $parsed = Get-Content -LiteralPath $Json -Raw -Encoding UTF8 | ConvertFrom-Json

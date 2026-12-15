@@ -7,15 +7,18 @@ $pathsPs1 = Join-Path $PSScriptRoot 'paths.ps1'
 if (-not (Test-Path -LiteralPath $pathsPs1)) { throw "paths.ps1 不在同目录：$PSScriptRoot" }
 . $pathsPs1
 
-$csvDir = $LP_MANIFEST_DIR
-if (-not (Test-Path -LiteralPath $csvDir)) { $csvDir = $null }   # 没清单目录就只看视频文件，别让整页挂掉
+$csvDirs = @(Get-LpManifestSearchDirs | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+$allCsv = @(foreach ($csvDir in $csvDirs) { Get-ChildItem -LiteralPath $csvDir -Filter '*.csv' -File -ErrorAction SilentlyContinue })
 if (-not $Course) {
-    if (-not $csvDir) { throw '清单目录不存在，也没指定 -Course' }
-    $csv = Get-ChildItem $csvDir -Filter '*.csv' -File | Sort-Object LastWriteTime -Desc | Select-Object -First 1
+    $csv = $allCsv | Sort-Object LastWriteTime -Desc | Select-Object -First 1
     if (-not $csv) { throw '清单目录里没有 CSV，也没指定 -Course' }
     $Course = ($csv.BaseName -replace '_\d{4}-\d{2}-\d{2}$', '')
 } else {
-    $csv = if ($csvDir) { Get-ChildItem $csvDir -Filter "*$Course*.csv" -File | Sort-Object LastWriteTime -Desc | Select-Object -First 1 } else { $null }
+    $courseCsvDir = Get-LpManifestDir $Course
+    $csv = if (Test-Path -LiteralPath $courseCsvDir -PathType Container) {
+        Get-ChildItem -LiteralPath $courseCsvDir -Filter '*.csv' -File | Sort-Object LastWriteTime -Desc | Select-Object -First 1
+    } else { $null }
+    if (-not $csv) { $csv = $allCsv | Where-Object { $_.BaseName -like "*$Course*" } | Sort-Object LastWriteTime -Desc | Select-Object -First 1 }
 }
 
 # 视频目录：名字可能带教师名（如「某课程（某老师）」），先精确再前缀匹配

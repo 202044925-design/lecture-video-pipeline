@@ -56,7 +56,7 @@ if ($NoPause -and -not $Yes) {
 # 没拖 CSV 就自动找最新的清单（抓地址脚本产出的是 <课程名>_<日期>.csv，早期版本是 清单_<日期>.csv，两种都认）
 if (-not $Csv) {
     $picks = @(
-        foreach ($d in @($box, (Join-Path $env:USERPROFILE 'Downloads'))) {
+        foreach ($d in @(Get-LpManifestSearchDirs) + @((Join-Path $env:USERPROFILE 'Downloads'))) {
             if (Test-Path -LiteralPath $d) {
                 Get-ChildItem -LiteralPath $d -Filter '*.csv' -File |
                     Where-Object { $_.Name -notlike '_tmp*' }
@@ -112,9 +112,23 @@ if (-not $Yes) {
     if ($ans -eq 'n') { Write-Host '  已取消。' -ForegroundColor Red; Wait-End; return }
 }
 
+# 只有从清单文件名确定课程时才自动归档；显式 -Out 可能对应不同课程。
+if ($stem) {
+    $courseManifest = Get-LpManifestDir $stem
+    if ((Split-Path -Parent $csvItem.FullName) -ne $courseManifest) {
+        New-Item -ItemType Directory -Path $courseManifest -Force | Out-Null
+        $targetCsv = Join-Path $courseManifest $csvItem.Name
+        if (-not (Test-Path -LiteralPath $targetCsv)) { Copy-Item -LiteralPath $csvItem.FullName -Destination $targetCsv }
+        elseif ((Get-FileHash -LiteralPath $csvItem.FullName).Hash -ne (Get-FileHash -LiteralPath $targetCsv).Hash) {
+            throw "课程清单已有同名不同内容文件，请先核对：$targetCsv"
+        }
+        $csvItem = Get-Item -LiteralPath $targetCsv
+        $downArgs.Manifest = $csvItem.FullName
+    }
+}
+
 & (Join-Path $bin 'Get-LectureVideo.ps1') @downArgs
 
 Write-Host ''
 Write-Host '  下载结束。' -ForegroundColor Green
 Wait-End
-

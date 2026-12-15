@@ -46,6 +46,7 @@ if (-not $plan.Count) {
 
 Write-Host '本次清理以下过程文件；初始资料、PPT、题目和 AI 生成的正式资料保留：' -ForegroundColor Cyan
 $plan | ForEach-Object { Write-Host ("  [{0}] {1}  —  {2}" -f $_.Course, $_.Path, $_.Kind) }
+Write-Host '清理后，逐字稿、分讲稿、PDF 排版源和旧版 PDF 无法从正式 PDF 原样恢复；需要重做时请先备份过程文件。' -ForegroundColor Yellow
 $answer = Read-Host '确认清理请输入 Y；其他输入均取消'
 if ($answer -notin @('Y', 'y')) {
     Write-Host '已取消，未删除任何文件。' -ForegroundColor Yellow

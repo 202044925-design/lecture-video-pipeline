@@ -1,4 +1,4 @@
-# paths.ps1 · 路径解析：config.json > 环境变量 > 默认（用户目录）
+﻿# paths.ps1 · 路径解析：config.json > 环境变量 > 默认（用户目录）
 # 别人拿到这个包，只要双击「首次配置.bat」选两个文件夹，什么都不用改。
 
 $LP_TOOL_ROOT = Split-Path $PSScriptRoot -Parent
@@ -28,6 +28,19 @@ $defStudy = Join-Path $dataRoot '学习'
 $LP_VIDEO_ROOT   = Get-LpPick 'videoRoot'   'LP_VIDEO_ROOT'   $defVideo
 $LP_STUDY_ROOT   = Get-LpPick 'studyRoot'   'LP_STUDY_ROOT'   $defStudy
 $LP_MANIFEST_DIR = Get-LpPick 'manifestDir' 'LP_MANIFEST_DIR' (Join-Path $LP_TOOL_ROOT '清单')
+function Get-LpCourseDir([string]$Course) {
+    $direct = Join-Path $LP_STUDY_ROOT $Course
+    $finished = Join-Path (Join-Path $LP_STUDY_ROOT '考完学科') $Course
+    if (Test-Path -LiteralPath $direct -PathType Container) { return $direct }
+    if (Test-Path -LiteralPath $finished -PathType Container) { return $finished }
+    return $direct
+}
+function Get-LpVideoDir([string]$Course) {
+    return (Join-Path (Join-Path (Get-LpCourseDir $Course) '原始数据') '视频')
+}
+function Get-LpLegacyVideoDir([string]$Course) {
+    return (Join-Path $LP_VIDEO_ROOT $Course)
+}
 if (-not $env:LP_HF_HOME) { $env:LP_HF_HOME = Join-Path $LP_STUDY_ROOT '_模型\huggingface' }
 
 # 模型：先用配置/环境变量；都没有就找工具内的 models\ 目录；再没有就用名字 medium，首次运行自动下载
@@ -226,7 +239,7 @@ function Get-LpManifestMap([string]$Course) {
 
 # 时长缓存放在学习目录的 _中间文件 下，不往用户的视频目录里塞文件
 function Get-LpDurCacheFile([string]$Course) {
-    Join-Path (Join-Path (Join-Path $LP_STUDY_ROOT $Course) '_中间文件') '时长缓存.json'
+    Join-Path (Join-Path (Get-LpCourseDir $Course) '_中间文件') '时长缓存.json'
 }
 
 function Read-LpDurCache([string]$Course) {
@@ -334,3 +347,4 @@ function Get-LpVideoReport {
     }
     return $out
 }
+

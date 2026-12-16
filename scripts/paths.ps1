@@ -47,6 +47,18 @@ function Get-LpFinalDir([string]$Course) {
 function Get-LpManifestDir([string]$Course) {
     return (Join-Path (Join-Path (Get-LpCourseDir $Course) '初始资料') '抓流清单')
 }
+function Initialize-LpCourseStructure([string]$Course) {
+    $courseDir = Get-LpCourseDir $Course
+    $dirs = @(
+        (Join-Path $courseDir 'PPT'),
+        (Join-Path $courseDir '题目\练习'), (Join-Path $courseDir '题目\作业'),
+        (Join-Path $courseDir '题目\考试'), (Join-Path $courseDir '题目\综合'),
+        (Join-Path $courseDir 'AI生成资料'), (Get-LpVideoDir $Course),
+        (Get-LpManifestDir $Course), (Get-LpProcessDir $Course)
+    )
+    foreach ($dir in $dirs) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    return $courseDir
+}
 function Get-LpManifestSearchDirs {
     $dirs = @($LP_MANIFEST_DIR)
     foreach ($parent in @($LP_STUDY_ROOT, (Join-Path $LP_STUDY_ROOT '考完学科'))) {

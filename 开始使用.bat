@@ -9,7 +9,7 @@ where pwsh >nul 2>nul || set "PS=powershell"
 cls
 echo.
 echo   ==========================================
-echo       ¼������ˮ��   v2.18.13
+echo       ¼������ˮ��   v2.18.14
 echo   ==========================================
 echo.
 if exist "%ROOT%config.json" (echo   ����Ŀ¼��������) else (echo   ����Ŀ¼��δ���ã���ѡ 2)

@@ -130,6 +130,8 @@ try {
         Wait-End; return
     }
 
+    $null = Initialize-LpCourseStructure $course
+
     # 浏览器下载目录和旧清单目录只是入口；正式清单随课程保存。
     $courseManifest = Get-LpManifestDir $course
     if ((Split-Path -Parent $Csv) -ne $courseManifest) {
